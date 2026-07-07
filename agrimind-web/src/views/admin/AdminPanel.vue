@@ -20,7 +20,7 @@
         <template #label>
           <span class="tab-label">
             <Users :size="14" /> 用户管理
-            <span class="tab-count">{{ users.length }}</span>
+            <span class="tab-count">{{ totalUsers }}</span>
           </span>
         </template>
 
@@ -29,7 +29,7 @@
             <div class="stat-card">
               <Users :size="20" />
               <div>
-                <div class="stat-num">{{ users.length }}</div>
+                <div class="stat-num">{{ totalUsers }}</div>
                 <div class="stat-label">注册用户</div>
               </div>
             </div>
@@ -58,13 +58,36 @@
 
           <div class="filter-bar">
             <el-input
-              v-model="userFilter"
+              v-model="userFilter.keyword"
               placeholder="按 UID / 用户名 / 昵称 搜索"
               clearable
               :prefix-icon="Search"
-              style="width: 280px"
+              style="width: 240px"
+              @keyup.enter="onQueryUsers"
             />
-            <span class="filter-hint">共 {{ filteredUsers.length }} / {{ users.length }} 个用户</span>
+            <el-select
+              v-model="userFilter.role"
+              placeholder="角色"
+              clearable
+              style="width: 140px"
+              @change="onQueryUsers"
+            >
+              <el-option label="超级管理员" value="super_admin" />
+              <el-option label="运营管理员" value="admin" />
+              <el-option label="普通用户" value="user" />
+            </el-select>
+            <el-date-picker
+              v-model="userTimeRange"
+              type="datetimerange"
+              range-separator="至"
+              start-placeholder="注册开始"
+              end-placeholder="注册结束"
+              value-format="YYYY-MM-DD HH:mm:ss"
+              style="width: 360px"
+            />
+            <el-button type="primary" :icon="Search" @click="onQueryUsers">查询</el-button>
+            <el-button :icon="RefreshCw" @click="onResetUsers">重置</el-button>
+            <span class="filter-hint">共 {{ totalUsers }} 个用户</span>
             <div v-if="userStore.isSuperAdmin" class="batch-bar">
               <el-button
                 type="danger"
@@ -79,7 +102,7 @@
 
           <div class="table-wrap">
             <el-table
-              :data="filteredUsers"
+              :data="users"
               @selection-change="onUserSelectionChange"
               v-loading="loadingUsers"
               border
@@ -172,8 +195,20 @@
                 </template>
               </el-table-column>
             </el-table>
-            <div v-if="!filteredUsers.length && !loadingUsers" class="empty-cell">
+            <div v-if="!users.length && !loadingUsers" class="empty-cell">
               暂无用户数据
+            </div>
+            <div v-if="users.length || totalUsers > 0" class="pagination-bar">
+              <el-pagination
+                v-model:current-page="userFilter.pageNum"
+                v-model:page-size="userFilter.pageSize"
+                :page-sizes="[10, 20, 50, 100]"
+                :total="totalUsers"
+                layout="total, sizes, prev, pager, next, jumper"
+                background
+                @size-change="onQueryUsers"
+                @current-change="onQueryUsers"
+              />
             </div>
           </div>
         </div>
@@ -532,18 +567,27 @@ const loadingFarms = ref(false)
 const loadingRecords = ref(false)
 
 // 用户搜索
-const userFilter = ref('')
-const filteredUsers = computed(() => {
-  const kw = userFilter.value.trim().toLowerCase()
-  if (!kw) return users.value
-  if (/^\d+$/.test(kw)) {
-    return users.value.filter(u => String(u.id) === kw)
-  }
-  return users.value.filter(u =>
-    (u.username || '').toLowerCase().includes(kw) ||
-    (u.nickname || '').toLowerCase().includes(kw)
-  )
+const userFilter = reactive({
+  pageNum: 1,
+  pageSize: 20,
+  keyword: '',
+  role: '',
+  startTime: null,
+  endTime: null
 })
+const userTimeRange = ref([])
+const totalUsers = ref(0)
+
+const buildUserParams = () => {
+  const p = { pageNum: userFilter.pageNum, pageSize: userFilter.pageSize }
+  if (userFilter.keyword && userFilter.keyword.trim()) p.keyword = userFilter.keyword.trim()
+  if (userFilter.role && userFilter.role.trim()) p.role = userFilter.role.trim()
+  if (userTimeRange.value && userTimeRange.value.length === 2) {
+    p.startTime = userTimeRange.value[0]
+    p.endTime = userTimeRange.value[1]
+  }
+  return p
+}
 
 // 派生统计
 const superAdminCount = computed(() =>
@@ -654,12 +698,29 @@ const buildRecordParams = () => {
 const fetchUsers = async () => {
   loadingUsers.value = true
   try {
-    const { data } = await listUsers()
-    users.value = data
+    const { data } = await listUsers(buildUserParams())
+    users.value = data.records || []
+    totalUsers.value = data.total || 0
   } catch (e) {} finally {
     loadingUsers.value = false
   }
 }
+
+const onQueryUsers = () => {
+  userFilter.pageNum = 1
+  fetchUsers()
+}
+
+const onResetUsers = () => {
+  userFilter.keyword = ''
+  userFilter.role = ''
+  userFilter.startTime = null
+  userFilter.endTime = null
+  userTimeRange.value = []
+  userFilter.pageNum = 1
+  fetchUsers()
+}
+
 const fetchFarms = async () => {
   loadingFarms.value = true
   try {
