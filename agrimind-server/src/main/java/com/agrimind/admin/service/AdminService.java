@@ -4,6 +4,7 @@ import cn.hutool.crypto.digest.BCrypt;
 import com.agrimind.admin.dto.FarmQuery;
 import com.agrimind.admin.dto.RecordQuery;
 import com.agrimind.admin.dto.UpdateRoleDTO;
+import com.agrimind.admin.dto.UserQuery;
 import com.agrimind.auth.dto.UserVO;
 import com.agrimind.auth.entity.User;
 import com.agrimind.auth.mapper.UserMapper;
@@ -40,14 +41,45 @@ public class AdminService {
     private final PlantingRecordMapper recordMapper;
     private final CropMapper cropMapper;
 
-    /** 所有用户列表 */
-    public List<UserVO> listUsers() {
-        List<User> users = userMapper.selectList(
-                new LambdaQueryWrapper<User>().orderByDesc(User::getCreateTime));
-        return users.stream()
+    /**
+     * 用户分页条件查询(管理后台)
+     *
+     * @param q 查询条件
+     * @return 分页结果
+     */
+    public Page<UserVO> listUsers(UserQuery q) {
+        Page<User> page = new Page<>(
+                q.getPageNum() == null ? 1L : q.getPageNum(),
+                q.getPageSize() == null ? 20L : q.getPageSize());
+        LambdaQueryWrapper<User> w = new LambdaQueryWrapper<>();
+
+        // 关键字:模糊匹配 username/nickname,纯数字按 id 精确匹配
+        if (q.getKeyword() != null && !q.getKeyword().isBlank()) {
+            String kw = q.getKeyword().trim();
+            if (kw.matches("\\d+")) {
+                w.eq(User::getId, Long.parseLong(kw));
+            } else {
+                w.and(w2 -> w2.like(User::getUsername, kw)
+                        .or().like(User::getNickname, kw));
+            }
+        }
+        // 角色精确
+        if (q.getRole() != null && !q.getRole().isBlank()) {
+            w.eq(User::getRole, q.getRole().trim());
+        }
+        // 创建时间范围
+        if (q.getStartTime() != null) w.ge(User::getCreateTime, q.getStartTime());
+        if (q.getEndTime() != null) w.le(User::getCreateTime, q.getEndTime());
+
+        w.orderByDesc(User::getCreateTime);
+        Page<User> userPage = userMapper.selectPage(page, w);
+        // 转换为 UserVO
+        Page<UserVO> voPage = new Page<>(userPage.getCurrent(), userPage.getSize(), userPage.getTotal());
+        voPage.setRecords(userPage.getRecords().stream()
                 .map(u -> new UserVO(u.getId(), u.getUsername(), u.getNickname(),
                         u.getPhone(), u.getAvatar(), u.getRole(), u.getCreateTime()))
-                .toList();
+                .toList());
+        return voPage;
     }
 
     /**
