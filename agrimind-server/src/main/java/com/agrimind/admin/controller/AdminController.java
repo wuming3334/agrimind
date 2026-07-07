@@ -4,6 +4,7 @@ import com.agrimind.admin.dto.BatchIdsRequest;
 import com.agrimind.admin.dto.FarmQuery;
 import com.agrimind.admin.dto.RecordQuery;
 import com.agrimind.admin.dto.UpdateRoleDTO;
+import com.agrimind.admin.dto.UserQuery;
 import com.agrimind.admin.service.AdminService;
 import com.agrimind.auth.dto.UserVO;
 import com.agrimind.common.dto.BatchOperationResult;
@@ -39,11 +40,11 @@ public class AdminController {
 
     private final AdminService adminService;
 
-    @Operation(summary = "用户列表(管理员)")
+    @Operation(summary = "用户分页条件查询(管理员)")
     @GetMapping("/users")
-    public Result<List<UserVO>> listUsers() {
+    public Result<Page<UserVO>> listUsers(UserQuery q) {
         requireAdmin();
-        return Result.success(adminService.listUsers());
+        return Result.success(adminService.listUsers(q));
     }
 
     @Operation(summary = "农场分页条件查询(管理员)")
