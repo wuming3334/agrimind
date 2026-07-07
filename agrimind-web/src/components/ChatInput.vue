@@ -50,15 +50,6 @@
       >
         <Image :size="18" />
       </button>
-      <button
-        class="btn-tool"
-        :disabled="disabled"
-        title="发送音频"
-        type="button"
-        @click="pickAudio"
-      >
-        <FileAudio :size="18" />
-      </button>
       <input
         ref="imageInputRef"
         type="file"
@@ -66,14 +57,6 @@
         hidden
         multiple
         @change="onImagePicked"
-      />
-      <input
-        ref="audioInputRef"
-        type="file"
-        accept="audio/mp3,audio/wav,audio/m4a,audio/webm,audio/ogg,audio/amr,audio/mpeg"
-        hidden
-        multiple
-        @change="onAudioPicked"
       />
       <div class="textarea-wrap">
         <textarea
@@ -113,7 +96,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import { Send, Square, Mic, MicOff, Image, FileAudio, X } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
 import { uploadImage, uploadAudio } from '@/api/upload'
@@ -129,7 +112,6 @@ const text = ref('')
 const attachments = ref([]) // [{type,url,name}]
 const taRef = ref(null)
 const imageInputRef = ref(null)
-const audioInputRef = ref(null)
 
 const placeholderText = computed(() => {
   if (isListening.value) return '正在聆听...'
@@ -140,72 +122,21 @@ const canSend = computed(() => {
   return text.value.trim().length > 0 || attachments.value.length > 0
 })
 
-// === 语音输入(沿用) ===
-const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
-const speechSupported = ref(!!SpeechRecognition)
+// === 语音输入(沿用占位,Task 2 替换为 MediaRecorder) ===
+const speechSupported = ref(false)
 const isListening = ref(false)
 const interimText = ref('')
-let recognition = null
-
-if (SpeechRecognition) {
-  recognition = new SpeechRecognition()
-  recognition.lang = 'zh-CN'
-  recognition.continuous = true
-  recognition.interimResults = true
-  recognition.onresult = (event) => {
-    let interim = ''
-    let final = ''
-    for (let i = event.resultIndex; i < event.results.length; i++) {
-      const transcript = event.results[i][0].transcript
-      if (event.results[i].isFinal) final += transcript
-      else interim += transcript
-    }
-    if (final) text.value = (text.value + ' ' + final).trim()
-    interimText.value = interim
-    nextTick(() => autoResize())
-  }
-  recognition.onerror = (event) => {
-    isListening.value = false
-    interimText.value = ''
-    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-      ElMessage.error('请授予麦克风权限后重试')
-    } else if (event.error === 'no-speech') {
-      ElMessage.warning('未检测到语音,请重试')
-    } else {
-      ElMessage.error('语音识别出错: ' + event.error)
-    }
-  }
-  recognition.onend = () => {
-    isListening.value = false
-    interimText.value = ''
-  }
-}
 
 const toggleListen = () => {
+  // TODO: Task 2 将改造为基于 MediaRecorder 的 toggleRecording
   if (!speechSupported.value) {
-    ElMessage.warning('当前浏览器不支持语音输入,请使用 Chrome / Edge')
+    ElMessage.warning('当前浏览器不支持语音输入')
     return
   }
-  if (isListening.value) {
-    recognition.stop()
-    isListening.value = false
-  } else {
-    try {
-      recognition.start()
-      isListening.value = true
-    } catch (e) {
-      ElMessage.error('启动语音识别失败')
-    }
-  }
 }
-
-onBeforeUnmount(() => {
-  if (recognition && isListening.value) recognition.stop()
-})
 
 // === 图片选择 ===
 const imageUrlCount = computed(() => attachments.value.filter(a => a.type === 'image').length)
-const audioUrlCount = computed(() => attachments.value.filter(a => a.type === 'audio').length)
 
 const pickImage = () => imageInputRef.value?.click()
 const onImagePicked = async (e) => {
@@ -221,25 +152,6 @@ const onImagePicked = async (e) => {
       attachments.value.push({ type: 'image', url: data.url, name: f.name })
     } catch (err) {
       ElMessage.error('图片上传失败: ' + (err?.message || '未知错误'))
-    }
-  }
-}
-
-// === 音频选择 ===
-const pickAudio = () => audioInputRef.value?.click()
-const onAudioPicked = async (e) => {
-  const files = Array.from(e.target.files || [])
-  e.target.value = ''
-  for (const f of files) {
-    if (audioUrlCount.value >= 3) {
-      ElMessage.warning('最多 3 段音频')
-      break
-    }
-    try {
-      const { data } = await uploadAudio(f)
-      attachments.value.push({ type: 'audio', url: data.url, name: f.name })
-    } catch (err) {
-      ElMessage.error('音频上传失败: ' + (err?.message || '未知错误'))
     }
   }
 }
