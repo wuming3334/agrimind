@@ -55,6 +55,8 @@
                 :streaming="item.msg.streaming"
                 :phase="item.msg.phase"
                 :user-avatar="userStore.avatar"
+                :image-urls="item.msg.imageUrls || []"
+                :audio-urls="item.msg.audioUrls || []"
               />
             </template>
           </div>
@@ -137,16 +139,16 @@ const handleDelete = (s) => {
   chatStore.removeSession(s.id)
 }
 
-const handleSend = async (text) => {
+const handleSend = async (payload) => {
   if (!chatStore.activeSessionId) {
     await chatStore.createNew('')
   }
-  await chatStore.sendMessage(text)
+  await chatStore.sendMessage(payload)
   scrollToBottom()
 }
 
 const handleQuickAsk = async (text) => {
-  await handleSend(text)
+  await handleSend({ content: text, imageUrls: [], audioUrls: [] })
 }
 
 onMounted(() => {
