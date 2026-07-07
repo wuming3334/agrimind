@@ -1,7 +1,7 @@
 import request from './request'
 
-/** 用户列表(所有) */
-export const listUsers = () => request.get('/admin/users')
+/** 用户分页条件查询(所有) */
+export const listUsers = (params) => request.get('/admin/users', { params })
 
 /** 农场分页条件查询(跨用户) */
 export const listAllFarms = (params) => request.get('/admin/farms', { params })
