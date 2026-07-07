@@ -1,0 +1,951 @@
+<template>
+  <div class="admin-panel">
+    <div class="head-row">
+      <div>
+        <span class="agri-eyebrow">
+          <ShieldCheck :size="14" />
+          {{ userStore.isSuperAdmin ? '超级管理员' : '管理员' }}
+        </span>
+        <h1 class="agri-page-title">管理后台</h1>
+        <p class="agri-page-subtitle">系统用户、农场与种植记录的全局视图</p>
+      </div>
+      <el-button :icon="RefreshCw" @click="reloadAll" :loading="loading">
+        刷新数据
+      </el-button>
+    </div>
+
+    <el-tabs v-model="activeTab" class="agri-tabs" @tab-change="onTabChange">
+      <!-- ============ 用户管理 ============ -->
+      <el-tab-pane name="users">
+        <template #label>
+          <span class="tab-label">
+            <Users :size="14" /> 用户管理
+            <span class="tab-count">{{ users.length }}</span>
+          </span>
+        </template>
+
+        <div v-loading="loadingUsers">
+          <div class="stat-row">
+            <div class="stat-card">
+              <Users :size="20" />
+              <div>
+                <div class="stat-num">{{ users.length }}</div>
+                <div class="stat-label">注册用户</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <Crown :size="20" />
+              <div>
+                <div class="stat-num">{{ superAdminCount }}</div>
+                <div class="stat-label">超级管理员</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <ShieldCheck :size="20" />
+              <div>
+                <div class="stat-num">{{ adminCount }}</div>
+                <div class="stat-label">运营管理员</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <UserCircle :size="20" />
+              <div>
+                <div class="stat-num">{{ normalUserCount }}</div>
+                <div class="stat-label">普通用户</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <el-input
+              v-model="userFilter"
+              placeholder="按 UID / 用户名 / 昵称 搜索"
+              clearable
+              :prefix-icon="Search"
+              style="width: 280px"
+            />
+            <span class="filter-hint">共 {{ filteredUsers.length }} / {{ users.length }} 个用户</span>
+            <div v-if="userStore.isSuperAdmin" class="batch-bar">
+              <el-button
+                type="danger"
+                :icon="Trash2"
+                :disabled="!selectedUserIds.length"
+                @click="handleBatchDeleteUsers"
+              >
+                批量删除 ({{ selectedUserIds.length }})
+              </el-button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <el-table
+              :data="filteredUsers"
+              @selection-change="onUserSelectionChange"
+              v-loading="loadingUsers"
+              border
+              stripe
+              size="small"
+            >
+              <el-table-column
+                v-if="userStore.isSuperAdmin"
+                type="selection"
+                width="48"
+                :selectable="(row) => row.id !== currentUserId && row.role !== 'super_admin'"
+              />
+              <el-table-column prop="id" label="ID" width="70" />
+              <el-table-column label="用户" min-width="200">
+                <template #default="{ row }">
+                  <div class="user-cell">
+                    <img v-if="row.avatar" :src="row.avatar" class="user-avatar" />
+                    <div v-else class="user-avatar placeholder">
+                      <UserCircle :size="16" />
+                    </div>
+                    <span>{{ row.username }}</span>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column prop="nickname" label="昵称" min-width="120">
+                <template #default="{ row }">{{ row.nickname || '-' }}</template>
+              </el-table-column>
+              <el-table-column prop="phone" label="联系方式" min-width="120">
+                <template #default="{ row }">{{ row.phone || '-' }}</template>
+              </el-table-column>
+              <el-table-column label="角色" width="130">
+                <template #default="{ row }">
+                  <span
+                    class="role-tag"
+                    :class="row.role === 'super_admin' ? 'role-tag--super' : (row.role === 'admin' ? 'role-tag--admin' : 'role-tag--user')"
+                  >
+                    <Crown v-if="row.role === 'super_admin'" :size="11" />
+                    <ShieldCheck v-else-if="row.role === 'admin'" :size="11" />
+                    {{ roleLabel(row.role) }}
+                  </span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="createTime" label="注册时间" width="170">
+                <template #default="{ row }">{{ fmtDate(row.createTime) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" min-width="280" fixed="right">
+                <template #default="{ row }">
+                  <div class="row-actions">
+                    <template v-if="userStore.isSuperAdmin">
+                      <el-dropdown @command="(r) => handleRoleChange(row, r)">
+                        <button class="btn-text btn-text--primary">
+                          <Crown :size="13" /> 角色
+                        </button>
+                        <template #dropdown>
+                          <el-dropdown-menu>
+                            <el-dropdown-item
+                              command="super_admin"
+                              :disabled="row.role === 'super_admin'"
+                            >设为超级管理员</el-dropdown-item>
+                            <el-dropdown-item
+                              command="admin"
+                              :disabled="row.role === 'admin'"
+                            >设为运营管理员</el-dropdown-item>
+                            <el-dropdown-item
+                              command="user"
+                              :disabled="row.role === 'user' || (row.role === 'super_admin' && superAdminCount <= 1) || row.id === currentUserId"
+                            >降为普通用户</el-dropdown-item>
+                          </el-dropdown-menu>
+                        </template>
+                      </el-dropdown>
+                    </template>
+                    <button
+                      class="btn-text btn-text--info"
+                      :disabled="row.role === 'super_admin'"
+                      :title="row.role === 'super_admin' ? '不能重置超级管理员密码' : '重置为默认密码 123456'"
+                      @click="handleResetPassword(row)"
+                    >
+                      <KeyRound :size="13" /> 重置密码
+                    </button>
+                    <button
+                      v-if="userStore.isSuperAdmin"
+                      class="btn-text btn-text--danger"
+                      :disabled="row.id === currentUserId || row.role === 'super_admin'"
+                      :title="row.id === currentUserId ? '不能删除自己' : (row.role === 'super_admin' ? '不能删除超级管理员' : '')"
+                      @click="handleDeleteUser(row)"
+                    >
+                      <Trash2 :size="13" /> 删除
+                    </button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+            <div v-if="!filteredUsers.length && !loadingUsers" class="empty-cell">
+              暂无用户数据
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- ============ 农场总览 ============ -->
+      <el-tab-pane name="farms">
+        <template #label>
+          <span class="tab-label">
+            <Wheat :size="14" /> 农场总览
+            <span class="tab-count">{{ farms.length }}</span>
+          </span>
+        </template>
+
+        <div v-loading="loadingFarms">
+          <div class="stat-row">
+            <div class="stat-card">
+              <Wheat :size="20" />
+              <div>
+                <div class="stat-num">{{ farms.length }}</div>
+                <div class="stat-label">农场总数</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <Maximize :size="20" />
+              <div>
+                <div class="stat-num">{{ totalArea.toFixed(1) }}</div>
+                <div class="stat-label">总面积(亩)</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <Sprout :size="20" />
+              <div>
+                <div class="stat-num">{{ uniqueOwners }}</div>
+                <div class="stat-label">农场主数量</div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="userStore.isAdmin" class="filter-bar">
+            <el-input
+              v-model="farmFilter.keyword"
+              placeholder="按名称/地址搜索"
+              clearable
+              :prefix-icon="Search"
+              style="width: 200px"
+              @keyup.enter="onQueryFarms"
+            />
+            <el-input
+              v-model.number="farmFilter.userId"
+              placeholder="所属用户ID"
+              clearable
+              style="width: 140px"
+            />
+            <el-input
+              v-model.number="farmFilter.minArea"
+              placeholder="最小面积"
+              clearable
+              style="width: 120px"
+            />
+            <el-input
+              v-model.number="farmFilter.maxArea"
+              placeholder="最大面积"
+              clearable
+              style="width: 120px"
+            />
+            <el-date-picker
+              v-model="farmTimeRange"
+              type="datetimerange"
+              range-separator="至"
+              start-placeholder="开始时间"
+              end-placeholder="结束时间"
+              value-format="YYYY-MM-DD HH:mm:ss"
+              style="width: 360px"
+            />
+            <el-button type="primary" :icon="Search" @click="onQueryFarms">查询</el-button>
+            <el-button :icon="RefreshCw" @click="onResetFarms">重置</el-button>
+            <span class="filter-hint">共 {{ totalFarms }} 个农场</span>
+            <div class="batch-bar">
+              <el-button
+                type="danger"
+                :icon="Trash2"
+                :disabled="!selectedFarmIds.length"
+                @click="handleBatchDeleteFarms"
+              >
+                批量删除 ({{ selectedFarmIds.length }})
+              </el-button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <el-table
+              :data="farms"
+              @selection-change="onFarmSelectionChange"
+              border
+              stripe
+              size="small"
+            >
+              <el-table-column
+                v-if="userStore.isAdmin"
+                type="selection"
+                width="48"
+              />
+              <el-table-column prop="id" label="ID" width="70" />
+              <el-table-column label="农场名称" min-width="160">
+                <template #default="{ row }">
+                  <router-link :to="`/farm/detail/${row.id}`" class="link-cell">
+                    <Wheat :size="13" /> {{ row.name }}
+                  </router-link>
+                </template>
+              </el-table-column>
+              <el-table-column label="所属用户ID" width="120">
+                <template #default="{ row }">
+                  <span class="user-id-tag">UID: {{ row.userId }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="address" label="地址" min-width="160">
+                <template #default="{ row }">{{ row.address || '-' }}</template>
+              </el-table-column>
+              <el-table-column label="面积(亩)" width="100">
+                <template #default="{ row }">{{ row.area != null ? row.area : '-' }}</template>
+              </el-table-column>
+              <el-table-column label="创建时间" width="170">
+                <template #default="{ row }">{{ fmtDate(row.createTime) }}</template>
+              </el-table-column>
+            </el-table>
+            <div v-if="!farms.length && !loadingFarms" class="empty-cell">暂无农场数据</div>
+            <div v-if="farms.length || totalFarms > 0" class="pagination-bar">
+              <el-pagination
+                v-model:current-page="farmFilter.pageNum"
+                v-model:page-size="farmFilter.pageSize"
+                :page-sizes="[10, 20, 50, 100]"
+                :total="totalFarms"
+                layout="total, sizes, prev, pager, next, jumper"
+                background
+                @size-change="onQueryFarms"
+                @current-change="onQueryFarms"
+              />
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- ============ 种植记录总览 ============ -->
+      <el-tab-pane name="records">
+        <template #label>
+          <span class="tab-label">
+            <ListChecks :size="14" /> 种植记录
+            <span class="tab-count">{{ records.length }}</span>
+          </span>
+        </template>
+
+        <div v-loading="loadingRecords">
+          <div class="stat-row">
+            <div class="stat-card">
+              <ListChecks :size="20" />
+              <div>
+                <div class="stat-num">{{ records.length }}</div>
+                <div class="stat-label">记录总数</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <TrendingUp :size="20" />
+              <div>
+                <div class="stat-num">{{ totalYield.toFixed(0) }}</div>
+                <div class="stat-label">总产量(kg)</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <Sprout :size="20" />
+              <div>
+                <div class="stat-num">{{ harvestedCount }}</div>
+                <div class="stat-label">已采收记录</div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="userStore.isAdmin" class="filter-bar">
+            <span class="filter-hint">共 {{ records.length }} 条记录</span>
+            <div class="batch-bar">
+              <el-button
+                type="danger"
+                :icon="Trash2"
+                :disabled="!selectedRecordIds.length"
+                @click="handleBatchDeleteRecords"
+              >
+                批量删除 ({{ selectedRecordIds.length }})
+              </el-button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <el-table
+              :data="records"
+              @selection-change="onRecordSelectionChange"
+              border
+              stripe
+              size="small"
+            >
+              <el-table-column
+                v-if="userStore.isAdmin"
+                type="selection"
+                width="48"
+              />
+              <el-table-column prop="id" label="ID" width="70" />
+              <el-table-column label="作物ID" width="100">
+                <template #default="{ row }">
+                  <span class="crop-cell">
+                    <Sprout :size="13" /> CID: {{ row.cropId ?? '-' }}
+                  </span>
+                </template>
+              </el-table-column>
+              <el-table-column label="所属农场ID" width="130">
+                <template #default="{ row }">
+                  <router-link
+                    v-if="row.farmId"
+                    :to="`/farm/detail/${row.farmId}`"
+                    class="link-cell"
+                  >FID: {{ row.farmId }}</router-link>
+                  <span v-else class="text-muted">-</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="种植面积(亩)" width="120">
+                <template #default="{ row }">{{ row.plantingArea != null ? row.plantingArea : '-' }}</template>
+              </el-table-column>
+              <el-table-column label="预期产量(kg)" width="120">
+                <template #default="{ row }">
+                  <span class="text-muted">{{ row.expectedYield != null ? row.expectedYield : '-' }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="实际产量(kg)" width="120">
+                <template #default="{ row }">
+                  <span v-if="row.actualYield != null" class="yield-cell">{{ row.actualYield }}</span>
+                  <span v-else class="text-muted">-</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="采收状态" width="100">
+                <template #default="{ row }">
+                  <span
+                    class="status-tag"
+                    :class="`status--${getRecordStatus(row).key}`"
+                  >{{ getRecordStatus(row).label }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="种植日期" width="170">
+                <template #default="{ row }">{{ fmtDate(row.plantingDate) }}</template>
+              </el-table-column>
+            </el-table>
+            <div v-if="!records.length && !loadingRecords" class="empty-cell">暂无种植记录</div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- ============ 操作日志 ============ -->
+      <el-tab-pane label="操作日志" name="logs">
+        <LogList />
+      </el-tab-pane>
+    </el-tabs>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, computed, onMounted } from 'vue'
+import {
+  ShieldCheck, Users, UserCircle, Crown, Wheat, Sprout,
+  ListChecks, Trash2, RefreshCw, Maximize, TrendingUp, KeyRound,
+  Search
+} from 'lucide-vue-next'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useUserStore } from '@/stores/user'
+import {
+  listUsers, listAllFarms, listAllRecords,
+  updateUserRole, deleteUser, resetPassword,
+  batchDeleteUsers, batchDeleteFarms, batchDeleteRecords
+} from '@/api/admin'
+import { fmtDate } from '@/utils/format'
+import { getRecordStatus } from '@/utils/record'
+import LogList from './LogList.vue'
+
+const userStore = useUserStore()
+const currentUserId = computed(() => userStore.user?.id)
+
+const activeTab = ref('users')
+const loading = ref(false)
+
+const users = ref([])
+const farms = ref([])
+const records = ref([])
+
+const loadingUsers = ref(false)
+const loadingFarms = ref(false)
+const loadingRecords = ref(false)
+
+// 用户搜索
+const userFilter = ref('')
+const filteredUsers = computed(() => {
+  const kw = userFilter.value.trim().toLowerCase()
+  if (!kw) return users.value
+  if (/^\d+$/.test(kw)) {
+    return users.value.filter(u => String(u.id) === kw)
+  }
+  return users.value.filter(u =>
+    (u.username || '').toLowerCase().includes(kw) ||
+    (u.nickname || '').toLowerCase().includes(kw)
+  )
+})
+
+// 派生统计
+const superAdminCount = computed(() =>
+  users.value.filter(u => u.role === 'super_admin').length
+)
+const adminCount = computed(() =>
+  users.value.filter(u => u.role === 'admin').length
+)
+const normalUserCount = computed(() =>
+  users.value.filter(u => !u.role || u.role === 'user').length
+)
+const totalArea = computed(() =>
+  farms.value.reduce((sum, f) => sum + (Number(f.area) || 0), 0)
+)
+const uniqueOwners = computed(() =>
+  new Set(farms.value.map(f => f.userId)).size
+)
+const totalYield = computed(() =>
+  records.value.reduce((sum, r) => sum + (Number(r.actualYield) || 0), 0)
+)
+const harvestedCount = computed(() =>
+  records.value.filter(r => r.actualYield != null).length
+)
+
+// 角色标签
+const roleLabel = (role) => {
+  if (role === 'super_admin') return '超级管理员'
+  if (role === 'admin') return '运营管理员'
+  return '普通用户'
+}
+
+// 选择集合
+const selectedUserIds = ref([])
+const selectedFarmIds = ref([])
+const selectedRecordIds = ref([])
+
+const onUserSelectionChange = (rows) => {
+  selectedUserIds.value = rows.map(r => r.id)
+}
+const onFarmSelectionChange = (rows) => {
+  selectedFarmIds.value = rows.map(r => r.id)
+}
+const onRecordSelectionChange = (rows) => {
+  selectedRecordIds.value = rows.map(r => r.id)
+}
+
+// 农场搜索
+const farmFilter = reactive({
+  pageNum: 1,
+  pageSize: 20,
+  keyword: '',
+  userId: null,
+  minArea: null,
+  maxArea: null,
+  startTime: null,
+  endTime: null
+})
+const farmTimeRange = ref([])
+const totalFarms = ref(0)
+
+const buildFarmParams = () => {
+  const p = { pageNum: farmFilter.pageNum, pageSize: farmFilter.pageSize }
+  if (farmFilter.keyword && farmFilter.keyword.trim()) p.keyword = farmFilter.keyword.trim()
+  if (farmFilter.userId != null && farmFilter.userId !== '') p.userId = farmFilter.userId
+  if (farmFilter.minArea != null && farmFilter.minArea !== '') p.minArea = farmFilter.minArea
+  if (farmFilter.maxArea != null && farmFilter.maxArea !== '') p.maxArea = farmFilter.maxArea
+  if (farmTimeRange.value && farmTimeRange.value.length === 2) {
+    p.startTime = farmTimeRange.value[0]
+    p.endTime = farmTimeRange.value[1]
+  }
+  return p
+}
+
+// 加载数据
+const fetchUsers = async () => {
+  loadingUsers.value = true
+  try {
+    const { data } = await listUsers()
+    users.value = data
+  } catch (e) {} finally {
+    loadingUsers.value = false
+  }
+}
+const fetchFarms = async () => {
+  loadingFarms.value = true
+  try {
+    const { data } = await listAllFarms(buildFarmParams())
+    farms.value = data.records || []
+    totalFarms.value = data.total || 0
+  } catch (e) {} finally {
+    loadingFarms.value = false
+  }
+}
+
+const onQueryFarms = () => {
+  farmFilter.pageNum = 1
+  fetchFarms()
+}
+
+const onResetFarms = () => {
+  farmFilter.keyword = ''
+  farmFilter.userId = null
+  farmFilter.minArea = null
+  farmFilter.maxArea = null
+  farmFilter.startTime = null
+  farmFilter.endTime = null
+  farmTimeRange.value = []
+  farmFilter.pageNum = 1
+  fetchFarms()
+}
+const fetchRecords = async () => {
+  loadingRecords.value = true
+  try {
+    const { data } = await listAllRecords()
+    records.value = data
+  } catch (e) {} finally {
+    loadingRecords.value = false
+  }
+}
+
+const reloadAll = async () => {
+  loading.value = true
+  await Promise.allSettled([fetchUsers(), fetchFarms(), fetchRecords()])
+  loading.value = false
+}
+
+const loadedTabs = new Set(['users'])
+const onTabChange = async (tab) => {
+  if (loadedTabs.has(tab)) return
+  loadedTabs.add(tab)
+  if (tab === 'farms') await fetchFarms()
+  else if (tab === 'records') await fetchRecords()
+}
+
+// 修改角色
+const handleRoleChange = async (u, newRole) => {
+  const labels = { super_admin: '超级管理员', admin: '运营管理员', user: '普通用户' }
+  const action = `设为${labels[newRole] || newRole}`
+  await ElMessageBox.confirm(
+    `确认将用户 "${u.username}" ${action}?`,
+    '修改角色',
+    { type: 'warning', confirmButtonText: '确认', cancelButtonText: '取消' }
+  )
+  try {
+    await updateUserRole(u.id, newRole)
+    ElMessage.success(`已${action}`)
+    await fetchUsers()
+  } catch (e) {}
+}
+
+// 删除用户
+const handleDeleteUser = async (u) => {
+  await ElMessageBox.confirm(
+    `确认删除用户 "${u.username}"? 此操作不可恢复。`,
+    '删除用户',
+    { type: 'error', confirmButtonText: '删除', cancelButtonText: '取消' }
+  )
+  try {
+    await deleteUser(u.id)
+    ElMessage.success('用户已删除')
+    await fetchUsers()
+  } catch (e) {}
+}
+
+// 重置密码
+const handleResetPassword = async (u) => {
+  await ElMessageBox.confirm(
+    `确认将用户 "${u.username}" 的密码重置为 123456? 用户下次登录需使用新密码。`,
+    '重置密码',
+    { type: 'warning', confirmButtonText: '重置', cancelButtonText: '取消' }
+  )
+  try {
+    await resetPassword(u.id)
+    ElMessage.success('密码已重置为 123456')
+  } catch (e) {}
+}
+
+// 批量删除用户
+const handleBatchDeleteUsers = async () => {
+  if (!selectedUserIds.value.length) return
+  await ElMessageBox.confirm(
+    `确认批量删除选中的 ${selectedUserIds.value.length} 个用户?\n超管和当前账号会被自动跳过,不可恢复。`,
+    '批量删除用户',
+    { type: 'error', confirmButtonText: '批量删除', cancelButtonText: '取消' }
+  )
+  try {
+    const { data } = await batchDeleteUsers(selectedUserIds.value)
+    const failedCount = data.failed?.length || 0
+    ElMessage.success(`删除完成,成功 ${data.success} 个${failedCount ? `,跳过 ${failedCount} 个` : ''}`)
+    if (failedCount) console.warn('批量删除用户跳过项:', data.failed)
+    selectedUserIds.value = []
+    await fetchUsers()
+  } catch (e) {}
+}
+
+// 批量删除农场
+const handleBatchDeleteFarms = async () => {
+  if (!selectedFarmIds.value.length) return
+  await ElMessageBox.confirm(
+    `确认批量删除选中的 ${selectedFarmIds.value.length} 个农场?\n有关联作物/记录的农场会被自动跳过。`,
+    '批量删除农场',
+    { type: 'error', confirmButtonText: '批量删除', cancelButtonText: '取消' }
+  )
+  try {
+    const { data } = await batchDeleteFarms(selectedFarmIds.value)
+    const failedCount = data.failed?.length || 0
+    ElMessage.success(`删除完成,成功 ${data.success} 个${failedCount ? `,跳过 ${failedCount} 个` : ''}`)
+    if (failedCount) console.warn('批量删除农场跳过项:', data.failed)
+    selectedFarmIds.value = []
+    await fetchFarms()
+  } catch (e) {}
+}
+
+// 批量删除记录
+const handleBatchDeleteRecords = async () => {
+  if (!selectedRecordIds.value.length) return
+  await ElMessageBox.confirm(
+    `确认批量删除选中的 ${selectedRecordIds.value.length} 条种植记录?`,
+    '批量删除种植记录',
+    { type: 'error', confirmButtonText: '批量删除', cancelButtonText: '取消' }
+  )
+  try {
+    const { data } = await batchDeleteRecords(selectedRecordIds.value)
+    const failedCount = data.failed?.length || 0
+    ElMessage.success(`删除完成,成功 ${data.success} 条${failedCount ? `,跳过 ${failedCount} 条` : ''}`)
+    if (failedCount) console.warn('批量删除种植记录跳过项:', data.failed)
+    selectedRecordIds.value = []
+    await fetchRecords()
+  } catch (e) {}
+}
+
+onMounted(() => {
+  fetchUsers()
+})
+</script>
+
+<style scoped lang="scss">
+.admin-panel { padding-bottom: 32px; }
+
+.head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-bottom: 24px;
+}
+
+.agri-tabs {
+  :deep(.el-tabs__header) {
+    margin-bottom: 20px;
+  }
+  :deep(.el-tabs__nav-wrap)::after {
+    background: var(--agri-border);
+    height: 1px;
+  }
+  :deep(.el-tabs__item) {
+    font-size: 14px;
+    color: var(--agri-text-muted);
+    &.is-active { color: var(--agri-olive-dk); font-weight: 600; }
+  }
+  :deep(.el-tabs__active-bar) {
+    background: var(--agri-olive);
+  }
+}
+
+.tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--agri-olive-dk);
+  background: var(--agri-beige-dk);
+  border-radius: var(--agri-radius-pill);
+}
+
+/* 统计卡片行 */
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.stat-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  background: var(--agri-cream);
+  border: 1px solid var(--agri-border);
+  border-radius: var(--agri-radius-md);
+  color: var(--agri-olive-dk);
+  transition: transform .2s, box-shadow .2s;
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--agri-shadow-md);
+  }
+  .stat-num {
+    font-family: var(--agri-font-display);
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--agri-text);
+    line-height: 1;
+  }
+  .stat-label {
+    font-size: 12px;
+    color: var(--agri-text-muted);
+    margin-top: 4px;
+  }
+}
+
+/* 表格 */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.filter-hint {
+  font-size: 12px;
+  color: var(--agri-text-soft);
+}
+.batch-bar {
+  margin-left: auto;
+}
+.table-wrap {
+  background: var(--agri-cream);
+  border: 1px solid var(--agri-border);
+  border-radius: var(--agri-radius-md);
+  overflow: hidden;
+}
+.empty-cell {
+  text-align: center;
+  padding: 40px 0;
+  color: var(--agri-text-muted);
+  font-size: 13px;
+}
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.user-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  &.placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--agri-beige-dk);
+    color: var(--agri-stone);
+  }
+}
+
+.role-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: var(--agri-radius-pill);
+  &--super {
+    color: var(--agri-cream);
+    background: var(--agri-clay);
+  }
+  &--admin {
+    color: var(--agri-cream);
+    background: var(--agri-olive);
+  }
+  &--user {
+    color: var(--agri-olive-dk);
+    background: var(--agri-beige-dk);
+  }
+}
+
+.text-muted { color: var(--agri-text-muted); }
+
+.status-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: var(--agri-radius-pill);
+  &.status--growing   { background: rgba(107, 122, 79, 0.15); color: var(--agri-olive-dk); }
+  &.status--harvested { background: rgba(184, 85, 61, 0.15);  color: var(--agri-clay-dk); }
+  &.status--pending   { background: rgba(120, 113, 108, 0.15); color: #78716c; }
+}
+
+.crop-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--agri-olive-dk);
+  font-weight: 500;
+}
+
+.user-id-tag, .yield-cell {
+  font-family: var(--agri-font-body);
+  font-weight: 600;
+  color: var(--agri-text);
+}
+.yield-cell { color: var(--agri-clay-dk); }
+
+.link-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--agri-olive);
+  text-decoration: none;
+  font-weight: 500;
+  &:hover { color: var(--agri-olive-dk); text-decoration: underline; }
+}
+
+/* 行操作按钮 */
+.row-actions {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.btn-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  border-radius: var(--agri-radius-xs);
+  background: transparent;
+  cursor: pointer;
+  transition: all .15s;
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  &--primary {
+    color: var(--agri-olive-dk);
+    background: var(--agri-beige-dk);
+    &:not(:disabled):hover { background: var(--agri-olive); color: var(--agri-cream); }
+  }
+  &--info {
+    color: var(--agri-info);
+    background: rgba(107, 122, 143, 0.1);
+    &:not(:disabled):hover { background: var(--agri-info); color: var(--agri-cream); }
+  }
+  &--danger {
+    color: var(--agri-clay);
+    background: rgba(184, 85, 61, 0.08);
+    &:not(:disabled):hover { background: var(--agri-clay); color: var(--agri-cream); }
+  }
+}
+
+.pagination-bar {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
+}
+</style>
