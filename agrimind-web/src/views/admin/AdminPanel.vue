@@ -56,48 +56,55 @@
             </div>
           </div>
 
-          <div class="filter-bar">
-            <el-input
-              v-model="userFilter.keyword"
-              placeholder="按 UID / 用户名 / 昵称 搜索"
-              clearable
-              :prefix-icon="Search"
-              style="width: 240px"
-              @keyup.enter="onQueryUsers"
-            />
-            <el-select
-              v-model="userFilter.role"
-              placeholder="角色"
-              clearable
-              style="width: 140px"
-              @change="onQueryUsers"
-            >
-              <el-option label="超级管理员" value="super_admin" />
-              <el-option label="运营管理员" value="admin" />
-              <el-option label="普通用户" value="user" />
-            </el-select>
-            <el-date-picker
-              v-model="userTimeRange"
-              type="datetimerange"
-              range-separator="至"
-              start-placeholder="注册开始"
-              end-placeholder="注册结束"
-              value-format="YYYY-MM-DD HH:mm:ss"
-              style="width: 360px"
-            />
-            <el-button type="primary" :icon="Search" @click="onQueryUsers">查询</el-button>
-            <el-button :icon="RefreshCw" @click="onResetUsers">重置</el-button>
-            <span class="filter-hint">共 {{ totalUsers }} 个用户</span>
-            <div v-if="userStore.isSuperAdmin" class="batch-bar">
-              <el-button
-                type="danger"
-                :icon="Trash2"
-                :disabled="!selectedUserIds.length"
-                @click="handleBatchDeleteUsers"
+          <el-form :inline="true" :model="userFilter" class="filter-bar">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="userFilter.keyword"
+                placeholder="按 UID / 用户名 / 昵称 搜索"
+                clearable
+                :prefix-icon="Search"
+                style="width: 220px"
+                @keyup.enter="onQueryUsers"
+              />
+            </el-form-item>
+            <el-form-item label="角色">
+              <el-select
+                v-model="userFilter.role"
+                placeholder="全部"
+                clearable
+                style="width: 140px"
+                @change="onQueryUsers"
               >
-                批量删除 ({{ selectedUserIds.length }})
-              </el-button>
-            </div>
+                <el-option label="超级管理员" value="super_admin" />
+                <el-option label="运营管理员" value="admin" />
+                <el-option label="普通用户" value="user" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="注册时间">
+              <el-date-picker
+                v-model="userTimeRange"
+                type="datetimerange"
+                range-separator="至"
+                start-placeholder="开始"
+                end-placeholder="结束"
+                value-format="YYYY-MM-DD HH:mm:ss"
+                style="width: 360px"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="onQueryUsers">查询</el-button>
+              <el-button :icon="RefreshCw" @click="onResetUsers">重置</el-button>
+            </el-form-item>
+          </el-form>
+
+          <div v-if="userStore.isSuperAdmin" class="action-bar">
+            <el-button
+              type="danger"
+              :icon="Trash2"
+              :disabled="!selectedUserIds.length"
+              @click="handleBatchDeleteUsers"
+            >批量删除 ({{ selectedUserIds.length }})</el-button>
+            <span class="action-hint">已选 {{ selectedUserIds.length }} 条</span>
           </div>
 
           <div class="table-wrap">
@@ -248,55 +255,67 @@
             </div>
           </div>
 
-          <div v-if="userStore.isAdmin" class="filter-bar">
-            <el-input
-              v-model="farmFilter.keyword"
-              placeholder="按名称/地址搜索"
-              clearable
-              :prefix-icon="Search"
-              style="width: 200px"
-              @keyup.enter="onQueryFarms"
-            />
-            <el-input
-              v-model.number="farmFilter.userId"
-              placeholder="所属用户ID"
-              clearable
-              style="width: 140px"
-            />
-            <el-input
-              v-model.number="farmFilter.minArea"
-              placeholder="最小面积"
-              clearable
-              style="width: 120px"
-            />
-            <el-input
-              v-model.number="farmFilter.maxArea"
-              placeholder="最大面积"
-              clearable
-              style="width: 120px"
-            />
-            <el-date-picker
-              v-model="farmTimeRange"
-              type="datetimerange"
-              range-separator="至"
-              start-placeholder="开始时间"
-              end-placeholder="结束时间"
-              value-format="YYYY-MM-DD HH:mm:ss"
-              style="width: 360px"
-            />
-            <el-button type="primary" :icon="Search" @click="onQueryFarms">查询</el-button>
-            <el-button :icon="RefreshCw" @click="onResetFarms">重置</el-button>
-            <span class="filter-hint">共 {{ totalFarms }} 个农场</span>
-            <div class="batch-bar">
-              <el-button
-                type="danger"
-                :icon="Trash2"
-                :disabled="!selectedFarmIds.length"
-                @click="handleBatchDeleteFarms"
-              >
-                批量删除 ({{ selectedFarmIds.length }})
-              </el-button>
-            </div>
+          <el-form v-if="userStore.isAdmin" :inline="true" :model="farmFilter" class="filter-bar">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="farmFilter.keyword"
+                placeholder="按名称/地址搜索"
+                clearable
+                :prefix-icon="Search"
+                style="width: 200px"
+                @keyup.enter="onQueryFarms"
+              />
+            </el-form-item>
+            <el-form-item label="所属用户ID">
+              <el-input
+                v-model.number="farmFilter.userId"
+                placeholder="用户ID"
+                clearable
+                style="width: 120px"
+              />
+            </el-form-item>
+            <el-form-item label="面积范围(亩)">
+              <div class="range-input">
+                <el-input
+                  v-model.number="farmFilter.minArea"
+                  placeholder="最小"
+                  clearable
+                  style="width: 100px"
+                />
+                <span class="range-sep">~</span>
+                <el-input
+                  v-model.number="farmFilter.maxArea"
+                  placeholder="最大"
+                  clearable
+                  style="width: 100px"
+                />
+              </div>
+            </el-form-item>
+            <el-form-item label="创建时间">
+              <el-date-picker
+                v-model="farmTimeRange"
+                type="datetimerange"
+                range-separator="至"
+                start-placeholder="开始"
+                end-placeholder="结束"
+                value-format="YYYY-MM-DD HH:mm:ss"
+                style="width: 360px"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="onQueryFarms">查询</el-button>
+              <el-button :icon="RefreshCw" @click="onResetFarms">重置</el-button>
+            </el-form-item>
+          </el-form>
+
+          <div v-if="userStore.isAdmin" class="action-bar">
+            <el-button
+              type="danger"
+              :icon="Trash2"
+              :disabled="!selectedFarmIds.length"
+              @click="handleBatchDeleteFarms"
+            >批量删除 ({{ selectedFarmIds.length }})</el-button>
+            <span class="action-hint">已选 {{ selectedFarmIds.length }} 条</span>
           </div>
 
           <div class="table-wrap">
@@ -333,6 +352,17 @@
               </el-table-column>
               <el-table-column label="创建时间" width="170">
                 <template #default="{ row }">{{ fmtDate(row.createTime) }}</template>
+              </el-table-column>
+              <el-table-column v-if="userStore.isAdmin" label="操作" width="100" fixed="right">
+                <template #default="{ row }">
+                  <button
+                    class="btn-text btn-text--danger"
+                    :title="'删除该农场(若有关联作物/记录将自动跳过)'"
+                    @click="handleDeleteFarm(row)"
+                  >
+                    <Trash2 :size="13" /> 删除
+                  </button>
+                </template>
               </el-table-column>
             </el-table>
             <div v-if="!farms.length && !loadingFarms" class="empty-cell">暂无农场数据</div>
@@ -386,70 +416,86 @@
             </div>
           </div>
 
-          <div v-if="userStore.isAdmin" class="filter-bar">
-            <el-input
-              v-model="recordFilter.keyword"
-              placeholder="按备注关键字搜索"
-              clearable
-              :prefix-icon="Search"
-              style="width: 200px"
-              @keyup.enter="onQueryRecords"
-            />
-            <el-input
-              v-model.number="recordFilter.farmId"
-              placeholder="农场ID"
-              clearable
-              style="width: 120px"
-            />
-            <el-input
-              v-model.number="recordFilter.cropId"
-              placeholder="作物ID"
-              clearable
-              style="width: 120px"
-            />
-            <el-input
-              v-model.number="recordFilter.minPlantingArea"
-              placeholder="最小种植面积"
-              clearable
-              style="width: 130px"
-            />
-            <el-input
-              v-model.number="recordFilter.maxPlantingArea"
-              placeholder="最大种植面积"
-              clearable
-              style="width: 130px"
-            />
-            <el-select
-              v-model="recordFilter.harvested"
-              placeholder="采收状态"
-              clearable
-              style="width: 130px"
-            >
-              <el-option label="已采收" :value="true" />
-              <el-option label="未采收" :value="false" />
-            </el-select>
-            <el-date-picker
-              v-model="recordTimeRange"
-              type="datetimerange"
-              range-separator="至"
-              start-placeholder="种植开始日期"
-              end-placeholder="种植结束日期"
-              value-format="YYYY-MM-DD HH:mm:ss"
-              style="width: 360px"
-            />
-            <el-button type="primary" :icon="Search" @click="onQueryRecords">查询</el-button>
-            <el-button :icon="RefreshCw" @click="onResetRecords">重置</el-button>
-            <span class="filter-hint">共 {{ totalRecords }} 条记录</span>
-            <div class="batch-bar">
-              <el-button
-                type="danger"
-                :icon="Trash2"
-                :disabled="!selectedRecordIds.length"
-                @click="handleBatchDeleteRecords"
+          <el-form v-if="userStore.isAdmin" :inline="true" :model="recordFilter" class="filter-bar">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="recordFilter.keyword"
+                placeholder="按备注关键字搜索"
+                clearable
+                :prefix-icon="Search"
+                style="width: 200px"
+                @keyup.enter="onQueryRecords"
+              />
+            </el-form-item>
+            <el-form-item label="农场ID">
+              <el-input
+                v-model.number="recordFilter.farmId"
+                placeholder="农场ID"
+                clearable
+                style="width: 120px"
+              />
+            </el-form-item>
+            <el-form-item label="作物ID">
+              <el-input
+                v-model.number="recordFilter.cropId"
+                placeholder="作物ID"
+                clearable
+                style="width: 120px"
+              />
+            </el-form-item>
+            <el-form-item label="种植面积(亩)">
+              <div class="range-input">
+                <el-input
+                  v-model.number="recordFilter.minPlantingArea"
+                  placeholder="最小"
+                  clearable
+                  style="width: 100px"
+                />
+                <span class="range-sep">~</span>
+                <el-input
+                  v-model.number="recordFilter.maxPlantingArea"
+                  placeholder="最大"
+                  clearable
+                  style="width: 100px"
+                />
+              </div>
+            </el-form-item>
+            <el-form-item label="采收状态">
+              <el-select
+                v-model="recordFilter.harvested"
+                placeholder="全部"
+                clearable
+                style="width: 130px"
               >
-                批量删除 ({{ selectedRecordIds.length }})
-              </el-button>
-            </div>
+                <el-option label="已采收" :value="true" />
+                <el-option label="未采收" :value="false" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="种植日期">
+              <el-date-picker
+                v-model="recordTimeRange"
+                type="datetimerange"
+                range-separator="至"
+                start-placeholder="开始"
+                end-placeholder="结束"
+                value-format="YYYY-MM-DD HH:mm:ss"
+                style="width: 360px"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="onQueryRecords">查询</el-button>
+              <el-button :icon="RefreshCw" @click="onResetRecords">重置</el-button>
+            </el-form-item>
+          </el-form>
+
+          <div v-if="userStore.isAdmin" class="action-bar">
+            <el-button
+              type="danger"
+              :icon="Trash2"
+              :disabled="!selectedRecordIds.length"
+              @click="handleBatchDeleteRecords"
+            >批量删除 ({{ selectedRecordIds.length }})</el-button>
+            <span class="action-hint">已选 {{ selectedRecordIds.length }} 条</span>
           </div>
 
           <div class="table-wrap">
@@ -507,6 +553,17 @@
               </el-table-column>
               <el-table-column label="种植日期" width="170">
                 <template #default="{ row }">{{ fmtDate(row.plantingDate) }}</template>
+              </el-table-column>
+              <el-table-column v-if="userStore.isAdmin" label="操作" width="100" fixed="right">
+                <template #default="{ row }">
+                  <button
+                    class="btn-text btn-text--danger"
+                    :title="'删除该种植记录'"
+                    @click="handleDeleteRecord(row)"
+                  >
+                    <Trash2 :size="13" /> 删除
+                  </button>
+                </template>
               </el-table-column>
             </el-table>
             <div v-if="!records.length && !loadingRecords" class="empty-cell">暂无种植记录</div>
@@ -871,6 +928,44 @@ const handleBatchDeleteFarms = async () => {
   } catch (e) {}
 }
 
+// 删除单条农场(复用批量删除接口传单ID)
+const handleDeleteFarm = async (f) => {
+  await ElMessageBox.confirm(
+    `确认删除农场 "${f.name}"?\n若该农场下存在作物/种植记录将自动跳过。`,
+    '删除农场',
+    { type: 'error', confirmButtonText: '删除', cancelButtonText: '取消' }
+  )
+  try {
+    const { data } = await batchDeleteFarms([f.id])
+    const failedCount = data.failed?.length || 0
+    if (data.success > 0) {
+      ElMessage.success('农场已删除')
+    } else {
+      ElMessage.warning(`删除失败:${data.failed?.[0]?.reason || '该农场存在关联数据,已自动跳过'}`)
+    }
+    if (failedCount) console.warn('删除农场跳过项:', data.failed)
+    await fetchFarms()
+  } catch (e) {}
+}
+
+// 删除单条种植记录(复用批量删除接口传单ID)
+const handleDeleteRecord = async (r) => {
+  await ElMessageBox.confirm(
+    `确认删除该种植记录(ID=${r.id})?`,
+    '删除种植记录',
+    { type: 'error', confirmButtonText: '删除', cancelButtonText: '取消' }
+  )
+  try {
+    const { data } = await batchDeleteRecords([r.id])
+    if (data.success > 0) {
+      ElMessage.success('记录已删除')
+    } else {
+      ElMessage.warning(`删除失败:${data.failed?.[0]?.reason || '未知原因'}`)
+    }
+    await fetchRecords()
+  } catch (e) {}
+}
+
 // 批量删除记录
 const handleBatchDeleteRecords = async () => {
   if (!selectedRecordIds.value.length) return
@@ -978,14 +1073,38 @@ onMounted(() => {
 
 /* 表格 */
 .filter-bar {
+  margin-bottom: 14px;
+  :deep(.el-form-item) {
+    margin-bottom: 8px;
+  }
+  :deep(.el-form-item__label) {
+    color: var(--agri-text-soft);
+    font-size: 13px;
+  }
+}
+.action-bar {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
   margin-bottom: 14px;
+  padding: 10px 14px;
+  background: var(--agri-cream);
+  border: 1px solid var(--agri-border);
+  border-radius: var(--agri-radius-md);
 }
-.filter-hint {
+.action-hint {
+  margin-left: auto;
   font-size: 12px;
-  color: var(--agri-text-soft);
+  color: var(--agri-text-muted);
+}
+.range-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.range-sep {
+  color: var(--agri-text-muted);
+  font-size: 13px;
 }
 .batch-bar {
   margin-left: auto;
