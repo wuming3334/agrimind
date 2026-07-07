@@ -50,10 +50,37 @@ public class AdminService {
                 .toList();
     }
 
-    /** 所有农场(跨用户) */
-    public List<Farm> listAllFarms() {
-        return farmMapper.selectList(
-                new LambdaQueryWrapper<Farm>().orderByDesc(Farm::getCreateTime));
+    /**
+     * 农场分页条件查询(管理后台)
+     *
+     * @param q 查询条件
+     * @return 分页结果
+     */
+    public Page<Farm> listAllFarms(FarmQuery q) {
+        Page<Farm> page = new Page<>(
+                q.getPageNum() == null ? 1L : q.getPageNum(),
+                q.getPageSize() == null ? 20L : q.getPageSize());
+        LambdaQueryWrapper<Farm> w = new LambdaQueryWrapper<>();
+
+        // 关键字:模糊匹配 name 或 address
+        if (q.getKeyword() != null && !q.getKeyword().isBlank()) {
+            String kw = q.getKeyword().trim();
+            w.and(w2 -> w2.like(Farm::getName, kw)
+                    .or().like(Farm::getAddress, kw));
+        }
+        // 所属用户精确
+        if (q.getUserId() != null) {
+            w.eq(Farm::getUserId, q.getUserId());
+        }
+        // 面积范围
+        if (q.getMinArea() != null) w.ge(Farm::getArea, q.getMinArea());
+        if (q.getMaxArea() != null) w.le(Farm::getArea, q.getMaxArea());
+        // 创建时间范围
+        if (q.getStartTime() != null) w.ge(Farm::getCreateTime, q.getStartTime());
+        if (q.getEndTime() != null) w.le(Farm::getCreateTime, q.getEndTime());
+
+        w.orderByDesc(Farm::getCreateTime);
+        return farmMapper.selectPage(page, w);
     }
 
     /**
