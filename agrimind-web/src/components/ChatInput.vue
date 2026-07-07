@@ -159,7 +159,7 @@ const autoResize = () => {
 }
 .input-wrap {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   background: var(--agri-cream);
