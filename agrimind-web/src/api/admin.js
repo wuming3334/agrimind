@@ -6,8 +6,8 @@ export const listUsers = () => request.get('/admin/users')
 /** 农场分页条件查询(跨用户) */
 export const listAllFarms = (params) => request.get('/admin/farms', { params })
 
-/** 所有种植记录列表(跨用户) */
-export const listAllRecords = () => request.get('/admin/records')
+/** 种植记录分页条件查询(跨用户) */
+export const listAllRecords = (params) => request.get('/admin/records', { params })
 
 /** 修改用户角色 */
 export const updateUserRole = (id, role) =>
