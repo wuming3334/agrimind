@@ -142,32 +142,42 @@ public class ChatService {
     }
 
     /**
-     * 发送消息 - SSE 流式返回 AI 回复
+     * 发送消息 - SSE 流式返回 AI 回复(支持多模态: 文本 + 图片 + 音频)
      */
     public SseEmitter sendMessage(Long sessionId, SendMessageRequest req) {
         ChatSession session = getSessionAndCheckOwner(sessionId);
 
-        // 1. 落库用户消息
+        // 1. 落库用户消息(包含 attachments JSON)
         ChatMessage userMsg = new ChatMessage();
         userMsg.setSessionId(sessionId);
         userMsg.setRole("user");
-        userMsg.setContent(req.getContent());
+        userMsg.setContent(req.getContent() == null ? "" : req.getContent());
+        userMsg.setAttachments(buildAttachmentsJson(req.getImageUrls(), req.getAudioUrls()));
         messageMapper.insert(userMsg);
 
         // 2. 首条消息时自动更新会话标题
         Long msgCount = messageMapper.selectCount(
                 new LambdaQueryWrapper<ChatMessage>().eq(ChatMessage::getSessionId, sessionId));
         if (msgCount != null && msgCount == 1L) {
-            String newTitle = req.getContent().length() > 30
-                    ? req.getContent().substring(0, 30) + "..."
-                    : req.getContent();
+            String titleSource = req.getContent();
+            if (titleSource == null || titleSource.isBlank()) {
+                boolean hasImg = req.getImageUrls() != null && !req.getImageUrls().isEmpty();
+                boolean hasAud = req.getAudioUrls() != null && !req.getAudioUrls().isEmpty();
+                if (hasImg && hasAud) titleSource = "图片+音频识别";
+                else if (hasImg) titleSource = "图片识别";
+                else if (hasAud) titleSource = "音频识别";
+                else titleSource = "新对话";
+            }
+            String newTitle = titleSource.length() > 30
+                    ? titleSource.substring(0, 30) + "..."
+                    : titleSource;
             ChatSession update = new ChatSession();
             update.setId(sessionId);
             update.setTitle(newTitle);
             sessionMapper.updateById(update);
         }
 
-        // 3. 准备历史上下文(最近 MAX_HISTORY 条)
+        // 3. 准备历史上下文(最近 MAX_HISTORY 条, 跳过刚插入的 user 消息)
         List<ChatMessage> history = messageMapper.selectList(
                 new LambdaQueryWrapper<ChatMessage>()
                         .eq(ChatMessage::getSessionId, sessionId)
@@ -177,22 +187,20 @@ public class ChatService {
         java.util.Collections.reverse(history);
         List<Map<String, String>> messages = new ArrayList<>();
         for (ChatMessage m : history) {
+            if (m.getId().equals(userMsg.getId())) continue; // 当前消息单独传
             Map<String, String> map = new HashMap<>();
             map.put("role", m.getRole());
-            map.put("content", m.getContent());
+            map.put("content", m.getContent() == null ? "" : m.getContent());
             messages.add(map);
         }
 
         // 4. 构建 SSE (5 分钟超时, 长对话可手动停止重发)
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
-        // 标记 emitter 状态, 防止多次 complete 导致异常
         AtomicBoolean finished = new AtomicBoolean(false);
-        // 持有 DashScope 句柄, 客户端断开时主动 cancel
         DashScopeClient.StreamHandle[] handleRef = new DashScopeClient.StreamHandle[1];
-        // 持有心跳任务, 回调内访问
         ScheduledFuture<?>[] heartbeatRef = new ScheduledFuture<?>[1];
 
-        // 5. 启动心跳: 每 15s 发送一次 ping 注释, 防止反向代理闲置超时
+        // 5. 启动心跳
         heartbeatRef[0] = HEARTBEAT.scheduleAtFixedRate(() -> {
             if (finished.get()) return;
             try {
@@ -200,7 +208,6 @@ public class ChatService {
                         .name("ping")
                         .data("{\"ts\":" + System.currentTimeMillis() + "}"));
             } catch (Exception e) {
-                // 发送心跳失败 => 客户端已断开, 主动收尾
                 log.debug("[SSE 心跳失败, 终止会话] sessionId={}", sessionId);
                 cleanup(finished, emitter, handleRef[0], heartbeatRef[0]);
             }
@@ -220,7 +227,7 @@ public class ChatService {
             cleanup(finished, emitter, handleRef[0], heartbeatRef[0]);
         });
 
-        // 7. 立即推送一个 "start" 事件, 让前端立刻知道连接已建立
+        // 7. 立即推送 start 事件
         try {
             emitter.send(SseEmitter.event()
                     .name("start")
@@ -231,9 +238,12 @@ public class ChatService {
             return emitter;
         }
 
-        // 8. 调用 DashScope 流式 API
+        // 8. 调用 DashScope 多模态流式 API
         handleRef[0] = dashScopeClient.streamChat(
                 messages,
+                req.getContent(),
+                req.getImageUrls(),
+                req.getAudioUrls(),
                 // onDelta
                 delta -> {
                     if (finished.get()) return;
@@ -251,17 +261,14 @@ public class ChatService {
                 fullReply -> {
                     if (!finished.compareAndSet(false, true)) return;
                     try {
-                        // 落库 AI 消息
                         ChatMessage aiMsg = new ChatMessage();
                         aiMsg.setSessionId(sessionId);
                         aiMsg.setRole("assistant");
                         aiMsg.setContent(fullReply);
                         messageMapper.insert(aiMsg);
-                        // 触发会话 updateTime
                         ChatSession update = new ChatSession();
                         update.setId(sessionId);
                         sessionMapper.updateById(update);
-                        // 推送结束事件
                         emitter.send(SseEmitter.event()
                                 .name("done")
                                 .data(JSON.writeValueAsString(Map.of("length", fullReply.length()))));
@@ -293,6 +300,38 @@ public class ChatService {
         );
 
         return emitter;
+    }
+
+    /**
+     * 拼装 attachments JSON 字符串
+     */
+    private String buildAttachmentsJson(List<String> imageUrls, List<String> audioUrls) {
+        try {
+            List<Map<String, String>> atts = new ArrayList<>();
+            if (imageUrls != null) {
+                for (String u : imageUrls) {
+                    if (u == null || u.isBlank()) continue;
+                    Map<String, String> m = new HashMap<>();
+                    m.put("type", "image");
+                    m.put("url", u);
+                    atts.add(m);
+                }
+            }
+            if (audioUrls != null) {
+                for (String u : audioUrls) {
+                    if (u == null || u.isBlank()) continue;
+                    Map<String, String> m = new HashMap<>();
+                    m.put("type", "audio");
+                    m.put("url", u);
+                    atts.add(m);
+                }
+            }
+            if (atts.isEmpty()) return null;
+            return JSON.writeValueAsString(atts);
+        } catch (Exception e) {
+            log.warn("[attachments JSON 序列化失败]", e);
+            return null;
+        }
     }
 
     /**
