@@ -56,14 +56,14 @@
             </div>
           </div>
 
-          <el-form :inline="true" :model="userFilter" class="filter-bar">
+          <el-form :inline="true" :model="userFilter" class="filter-bar filter-bar--records">
             <el-form-item label="关键字">
               <el-input
                 v-model="userFilter.keyword"
                 placeholder="按 UID / 用户名 / 昵称 搜索"
                 clearable
                 :prefix-icon="Search"
-                style="width: 220px"
+                style="width: 180px"
                 @keyup.enter="onQueryUsers"
               />
             </el-form-item>
@@ -88,7 +88,7 @@
                 start-placeholder="开始"
                 end-placeholder="结束"
                 value-format="YYYY-MM-DD HH:mm:ss"
-                style="width: 360px"
+                style="width: 300px"
               />
             </el-form-item>
             <el-form-item>
@@ -206,12 +206,15 @@
               暂无用户数据
             </div>
             <div v-if="users.length || totalUsers > 0" class="pagination-bar">
+              <span class="pagination-bar__info">
+                当前显示第 {{ (userFilter.pageNum - 1) * userFilter.pageSize + 1 }} - {{ Math.min(userFilter.pageNum * userFilter.pageSize, totalUsers) }} 条 / 共 {{ totalUsers }} 条
+              </span>
               <el-pagination
                 v-model:current-page="userFilter.pageNum"
                 v-model:page-size="userFilter.pageSize"
                 :page-sizes="[10, 20, 50, 100]"
                 :total="totalUsers"
-                layout="total, sizes, prev, pager, next, jumper"
+                layout="sizes, prev, pager, next, jumper"
                 background
                 @size-change="onQueryUsers"
                 @current-change="onQueryUsers"
@@ -255,14 +258,14 @@
             </div>
           </div>
 
-          <el-form v-if="userStore.isAdmin" :inline="true" :model="farmFilter" class="filter-bar">
+          <el-form v-if="userStore.isAdmin" :inline="true" :model="farmFilter" class="filter-bar filter-bar--records">
             <el-form-item label="关键字">
               <el-input
                 v-model="farmFilter.keyword"
                 placeholder="按名称/地址搜索"
                 clearable
                 :prefix-icon="Search"
-                style="width: 200px"
+                style="width: 180px"
                 @keyup.enter="onQueryFarms"
               />
             </el-form-item>
@@ -299,7 +302,7 @@
                 start-placeholder="开始"
                 end-placeholder="结束"
                 value-format="YYYY-MM-DD HH:mm:ss"
-                style="width: 360px"
+                style="width: 300px"
               />
             </el-form-item>
             <el-form-item>
@@ -353,26 +356,31 @@
               <el-table-column label="创建时间" width="170">
                 <template #default="{ row }">{{ fmtDate(row.createTime) }}</template>
               </el-table-column>
-              <el-table-column v-if="userStore.isAdmin" label="操作" width="100" fixed="right">
+              <el-table-column v-if="userStore.isAdmin" label="操作" width="110" fixed="right">
                 <template #default="{ row }">
-                  <button
-                    class="btn-text btn-text--danger"
-                    :title="'删除该农场(若有关联作物/记录将自动跳过)'"
-                    @click="handleDeleteFarm(row)"
-                  >
-                    <Trash2 :size="13" /> 删除
-                  </button>
+                  <div class="row-actions">
+                    <button
+                      class="btn-text btn-text--danger"
+                      :title="'删除该农场(若有关联作物/记录将自动跳过)'"
+                      @click="handleDeleteFarm(row)"
+                    >
+                      <Trash2 :size="13" /> 删除
+                    </button>
+                  </div>
                 </template>
               </el-table-column>
             </el-table>
             <div v-if="!farms.length && !loadingFarms" class="empty-cell">暂无农场数据</div>
             <div v-if="farms.length || totalFarms > 0" class="pagination-bar">
+              <span class="pagination-bar__info">
+                当前显示第 {{ (farmFilter.pageNum - 1) * farmFilter.pageSize + 1 }} - {{ Math.min(farmFilter.pageNum * farmFilter.pageSize, totalFarms) }} 条 / 共 {{ totalFarms }} 条
+              </span>
               <el-pagination
                 v-model:current-page="farmFilter.pageNum"
                 v-model:page-size="farmFilter.pageSize"
                 :page-sizes="[10, 20, 50, 100]"
                 :total="totalFarms"
-                layout="total, sizes, prev, pager, next, jumper"
+                layout="sizes, prev, pager, next, jumper"
                 background
                 @size-change="onQueryFarms"
                 @current-change="onQueryFarms"
@@ -416,14 +424,14 @@
             </div>
           </div>
 
-          <el-form v-if="userStore.isAdmin" :inline="true" :model="recordFilter" class="filter-bar">
+          <el-form v-if="userStore.isAdmin" :inline="true" :model="recordFilter" class="filter-bar filter-bar--records">
             <el-form-item label="关键字">
               <el-input
                 v-model="recordFilter.keyword"
                 placeholder="按备注关键字搜索"
                 clearable
                 :prefix-icon="Search"
-                style="width: 200px"
+                style="width: 160px"
                 @keyup.enter="onQueryRecords"
               />
             </el-form-item>
@@ -432,7 +440,7 @@
                 v-model.number="recordFilter.farmId"
                 placeholder="农场ID"
                 clearable
-                style="width: 120px"
+                style="width: 90px"
               />
             </el-form-item>
             <el-form-item label="作物ID">
@@ -440,7 +448,7 @@
                 v-model.number="recordFilter.cropId"
                 placeholder="作物ID"
                 clearable
-                style="width: 120px"
+                style="width: 90px"
               />
             </el-form-item>
             <el-form-item label="种植面积(亩)">
@@ -449,14 +457,14 @@
                   v-model.number="recordFilter.minPlantingArea"
                   placeholder="最小"
                   clearable
-                  style="width: 100px"
+                  style="width: 80px"
                 />
                 <span class="range-sep">~</span>
                 <el-input
                   v-model.number="recordFilter.maxPlantingArea"
                   placeholder="最大"
                   clearable
-                  style="width: 100px"
+                  style="width: 80px"
                 />
               </div>
             </el-form-item>
@@ -465,7 +473,7 @@
                 v-model="recordFilter.harvested"
                 placeholder="全部"
                 clearable
-                style="width: 130px"
+                style="width: 100px"
               >
                 <el-option label="已采收" :value="true" />
                 <el-option label="未采收" :value="false" />
@@ -479,7 +487,7 @@
                 start-placeholder="开始"
                 end-placeholder="结束"
                 value-format="YYYY-MM-DD HH:mm:ss"
-                style="width: 360px"
+                style="width: 300px"
               />
             </el-form-item>
             <el-form-item>
@@ -554,26 +562,31 @@
               <el-table-column label="种植日期" width="170">
                 <template #default="{ row }">{{ fmtDate(row.plantingDate) }}</template>
               </el-table-column>
-              <el-table-column v-if="userStore.isAdmin" label="操作" width="100" fixed="right">
+              <el-table-column v-if="userStore.isAdmin" label="操作" width="110" fixed="right">
                 <template #default="{ row }">
-                  <button
-                    class="btn-text btn-text--danger"
-                    :title="'删除该种植记录'"
-                    @click="handleDeleteRecord(row)"
-                  >
-                    <Trash2 :size="13" /> 删除
-                  </button>
+                  <div class="row-actions">
+                    <button
+                      class="btn-text btn-text--danger"
+                      :title="'删除该种植记录'"
+                      @click="handleDeleteRecord(row)"
+                    >
+                      <Trash2 :size="13" /> 删除
+                    </button>
+                  </div>
                 </template>
               </el-table-column>
             </el-table>
             <div v-if="!records.length && !loadingRecords" class="empty-cell">暂无种植记录</div>
             <div v-if="records.length || totalRecords > 0" class="pagination-bar">
+              <span class="pagination-bar__info">
+                当前显示第 {{ (recordFilter.pageNum - 1) * recordFilter.pageSize + 1 }} - {{ Math.min(recordFilter.pageNum * recordFilter.pageSize, totalRecords) }} 条 / 共 {{ totalRecords }} 条
+              </span>
               <el-pagination
                 v-model:current-page="recordFilter.pageNum"
                 v-model:page-size="recordFilter.pageSize"
                 :page-sizes="[10, 20, 50, 100]"
                 :total="totalRecords"
-                layout="total, sizes, prev, pager, next, jumper"
+                layout="sizes, prev, pager, next, jumper"
                 background
                 @size-change="onQueryRecords"
                 @current-change="onQueryRecords"
@@ -1082,6 +1095,24 @@ onMounted(() => {
     font-size: 13px;
   }
 }
+/* 搜索栏:6 个 form-item 在一行内整齐铺满,不够时优雅换行 */
+.filter-bar--records {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 8px;
+  column-gap: 14px;
+  :deep(.el-form-item) {
+    margin-bottom: 0;
+    margin-right: 0;
+  }
+  :deep(.el-form-item__content) {
+    flex: 0 0 auto;
+  }
+  :deep(.el-form-item:last-child) {
+    margin-left: auto;
+  }
+}
 .action-bar {
   display: flex;
   align-items: center;
@@ -1114,6 +1145,12 @@ onMounted(() => {
   border: 1px solid var(--agri-border);
   border-radius: var(--agri-radius-md);
   overflow: hidden;
+  :deep(.el-table) {
+    width: 100%;
+  }
+  :deep(.el-table__body-wrapper) {
+    overflow-x: auto;
+  }
 }
 .empty-cell {
   text-align: center;
@@ -1241,8 +1278,17 @@ onMounted(() => {
 }
 
 .pagination-bar {
-  margin-top: 16px;
+  margin-top: 48px;
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: var(--agri-cream);
+  border: 1px solid var(--agri-border);
+  border-radius: var(--agri-radius-md);
+}
+.pagination-bar__info {
+  font-size: 12px;
+  color: var(--agri-text-muted);
 }
 </style>
