@@ -7,7 +7,21 @@
     <div class="body">
       <div class="meta">
         <span class="name">{{ role === 'user' ? '我' : 'AgriMind 助手' }}</span>
-        <span v-if="time" class="time">{{ fmtDateTime(time) }}</span>
+      </div>
+      <!-- 用户消息的附件(图/音频)放在内容上方 -->
+      <div v-if="role === 'user' && (imageUrls.length || audioUrls.length)" class="attachments">
+        <img
+          v-for="(u, i) in imageUrls"
+          :key="'img-' + i"
+          :src="u"
+          class="att-img"
+          referrerpolicy="no-referrer"
+          alt="附件图片"
+          @click="openPreview(u)"
+        />
+        <div v-for="(u, i) in audioUrls" :key="'aud-' + i" class="att-aud">
+          <audio :src="u" controls preload="metadata" />
+        </div>
       </div>
       <!-- 等待首个 token: 显示打字气泡 -->
       <div
@@ -27,13 +41,21 @@
         v-html="rendered"
       ></div>
     </div>
+
+    <!-- 图片预览(简单灯箱) -->
+    <el-image-viewer
+      v-if="previewUrl"
+      :url-list="[previewUrl]"
+      @close="previewUrl = ''"
+    />
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, computed } from 'vue'
 import MarkdownIt from 'markdown-it'
 import { Sprout, User } from 'lucide-vue-next'
+import { ElImageViewer } from 'element-plus'
 
 const props = defineProps({
   role: { type: String, required: true }, // user | assistant
@@ -44,7 +66,9 @@ const props = defineProps({
   // streaming: 正在流式接收
   // done / error / aborted: 已结束
   phase: { type: String, default: 'done' },
-  userAvatar: { type: String, default: '' }
+  userAvatar: { type: String, default: '' },
+  imageUrls: { type: Array, default: () => [] },
+  audioUrls: { type: Array, default: () => [] }
 })
 
 const md = new MarkdownIt({
@@ -61,6 +85,9 @@ const rendered = computed(() => {
 
 const avatarUrl = computed(() => props.role === 'user' ? props.userAvatar : '')
 const avatarIcon = computed(() => props.role === 'user' ? User : Sprout)
+
+const previewUrl = ref('')
+const openPreview = (u) => { previewUrl.value = u }
 </script>
 
 <style scoped lang="scss">
@@ -119,6 +146,27 @@ const avatarIcon = computed(() => props.role === 'user' ? User : Sprout)
   color: var(--agri-text-muted);
 }
 .name { font-weight: 600; color: var(--agri-text-soft); }
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+  max-width: 360px;
+}
+.att-img {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--agri-border);
+  cursor: zoom-in;
+  transition: transform .2s;
+  &:hover { transform: scale(1.04); }
+}
+.att-aud audio {
+  height: 36px;
+  max-width: 280px;
+}
 .content {
   padding: 10px 14px;
   font-size: 14px;
@@ -164,6 +212,11 @@ const avatarIcon = computed(() => props.role === 'user' ? User : Sprout)
     padding-left: 12px;
     color: var(--agri-text-muted);
     margin: 8px 0;
+  }
+  :deep(img) {
+    max-width: 100%;
+    border-radius: 6px;
+    margin: 4px 0;
   }
 }
 
