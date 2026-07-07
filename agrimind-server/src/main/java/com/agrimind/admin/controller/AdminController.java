@@ -1,6 +1,7 @@
 package com.agrimind.admin.controller;
 
 import com.agrimind.admin.dto.BatchIdsRequest;
+import com.agrimind.admin.dto.FarmQuery;
 import com.agrimind.admin.dto.RecordQuery;
 import com.agrimind.admin.dto.UpdateRoleDTO;
 import com.agrimind.admin.service.AdminService;
@@ -45,11 +46,11 @@ public class AdminController {
         return Result.success(adminService.listUsers());
     }
 
-    @Operation(summary = "全部农场列表(管理员)")
+    @Operation(summary = "农场分页条件查询(管理员)")
     @GetMapping("/farms")
-    public Result<List<Farm>> listAllFarms() {
+    public Result<Page<Farm>> listAllFarms(FarmQuery q) {
         requireAdmin();
-        return Result.success(adminService.listAllFarms());
+        return Result.success(adminService.listAllFarms(q));
     }
 
     @Operation(summary = "种植记录分页条件查询(管理员)")
