@@ -22,7 +22,7 @@ export const fmtDate = (val) => {
  * - < 60s          -> 刚刚
  * - 当天(<24h)     -> HH:mm
  * - 昨天           -> 昨天 HH:mm
- * - 本周(<7d)      -> 星期X HH:mm
+ * - 7 天内滚动窗口 -> 星期X HH:mm
  * - 其它           -> YYYY/MM/DD HH:mm
  */
 export const formatChatTime = (val) => {
@@ -38,7 +38,8 @@ export const formatChatTime = (val) => {
   if (diffSec < 60 * 60 * 48 && d.isSame(now.subtract(1, 'day'), 'day')) {
     return `昨天 ${d.format('HH:mm')}`
   }
-  if (diffSec < 60 * 60 * 24 * 7 && d.isSame(now, 'week')) {
+  // 7 天内滚动窗口(不严格按周边界,与微信一致)
+  if (diffSec < 60 * 60 * 24 * 7) {
     const w = d.weekday() // 0=周日 … 6=周六
     const names = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
     return `${names[w]} ${d.format('HH:mm')}`
