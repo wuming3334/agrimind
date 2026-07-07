@@ -322,7 +322,7 @@
         <template #label>
           <span class="tab-label">
             <ListChecks :size="14" /> 种植记录
-            <span class="tab-count">{{ records.length }}</span>
+            <span class="tab-count">{{ totalRecords }}</span>
           </span>
         </template>
 
@@ -331,7 +331,7 @@
             <div class="stat-card">
               <ListChecks :size="20" />
               <div>
-                <div class="stat-num">{{ records.length }}</div>
+                <div class="stat-num">{{ totalRecords }}</div>
                 <div class="stat-label">记录总数</div>
               </div>
             </div>
@@ -352,7 +352,59 @@
           </div>
 
           <div v-if="userStore.isAdmin" class="filter-bar">
-            <span class="filter-hint">共 {{ records.length }} 条记录</span>
+            <el-input
+              v-model="recordFilter.keyword"
+              placeholder="按备注关键字搜索"
+              clearable
+              :prefix-icon="Search"
+              style="width: 200px"
+              @keyup.enter="onQueryRecords"
+            />
+            <el-input
+              v-model.number="recordFilter.farmId"
+              placeholder="农场ID"
+              clearable
+              style="width: 120px"
+            />
+            <el-input
+              v-model.number="recordFilter.cropId"
+              placeholder="作物ID"
+              clearable
+              style="width: 120px"
+            />
+            <el-input
+              v-model.number="recordFilter.minPlantingArea"
+              placeholder="最小种植面积"
+              clearable
+              style="width: 130px"
+            />
+            <el-input
+              v-model.number="recordFilter.maxPlantingArea"
+              placeholder="最大种植面积"
+              clearable
+              style="width: 130px"
+            />
+            <el-select
+              v-model="recordFilter.harvested"
+              placeholder="采收状态"
+              clearable
+              style="width: 130px"
+            >
+              <el-option label="已采收" :value="true" />
+              <el-option label="未采收" :value="false" />
+            </el-select>
+            <el-date-picker
+              v-model="recordTimeRange"
+              type="datetimerange"
+              range-separator="至"
+              start-placeholder="种植开始日期"
+              end-placeholder="种植结束日期"
+              value-format="YYYY-MM-DD HH:mm:ss"
+              style="width: 360px"
+            />
+            <el-button type="primary" :icon="Search" @click="onQueryRecords">查询</el-button>
+            <el-button :icon="RefreshCw" @click="onResetRecords">重置</el-button>
+            <span class="filter-hint">共 {{ totalRecords }} 条记录</span>
             <div class="batch-bar">
               <el-button
                 type="danger"
@@ -423,6 +475,18 @@
               </el-table-column>
             </el-table>
             <div v-if="!records.length && !loadingRecords" class="empty-cell">暂无种植记录</div>
+            <div v-if="records.length || totalRecords > 0" class="pagination-bar">
+              <el-pagination
+                v-model:current-page="recordFilter.pageNum"
+                v-model:page-size="recordFilter.pageSize"
+                :page-sizes="[10, 20, 50, 100]"
+                :total="totalRecords"
+                layout="total, sizes, prev, pager, next, jumper"
+                background
+                @size-change="onQueryRecords"
+                @current-change="onQueryRecords"
+              />
+            </div>
           </div>
         </div>
       </el-tab-pane>
@@ -553,6 +617,39 @@ const buildFarmParams = () => {
   return p
 }
 
+// 种植记录搜索
+const recordFilter = reactive({
+  pageNum: 1,
+  pageSize: 20,
+  keyword: '',
+  farmId: null,
+  cropId: null,
+  minPlantingArea: null,
+  maxPlantingArea: null,
+  startDate: null,
+  endDate: null,
+  harvested: null
+})
+const recordTimeRange = ref([])
+const totalRecords = ref(0)
+
+const buildRecordParams = () => {
+  const p = { pageNum: recordFilter.pageNum, pageSize: recordFilter.pageSize }
+  if (recordFilter.keyword && recordFilter.keyword.trim()) p.keyword = recordFilter.keyword.trim()
+  if (recordFilter.farmId != null && recordFilter.farmId !== '') p.farmId = recordFilter.farmId
+  if (recordFilter.cropId != null && recordFilter.cropId !== '') p.cropId = recordFilter.cropId
+  if (recordFilter.minPlantingArea != null && recordFilter.minPlantingArea !== '') p.minPlantingArea = recordFilter.minPlantingArea
+  if (recordFilter.maxPlantingArea != null && recordFilter.maxPlantingArea !== '') p.maxPlantingArea = recordFilter.maxPlantingArea
+  if (recordTimeRange.value && recordTimeRange.value.length === 2) {
+    p.startDate = recordTimeRange.value[0]
+    p.endDate = recordTimeRange.value[1]
+  }
+  if (recordFilter.harvested === true || recordFilter.harvested === false) {
+    p.harvested = recordFilter.harvested
+  }
+  return p
+}
+
 // 加载数据
 const fetchUsers = async () => {
   loadingUsers.value = true
@@ -593,11 +690,31 @@ const onResetFarms = () => {
 const fetchRecords = async () => {
   loadingRecords.value = true
   try {
-    const { data } = await listAllRecords()
-    records.value = data
+    const { data } = await listAllRecords(buildRecordParams())
+    records.value = data.records || []
+    totalRecords.value = data.total || 0
   } catch (e) {} finally {
     loadingRecords.value = false
   }
+}
+
+const onQueryRecords = () => {
+  recordFilter.pageNum = 1
+  fetchRecords()
+}
+
+const onResetRecords = () => {
+  recordFilter.keyword = ''
+  recordFilter.farmId = null
+  recordFilter.cropId = null
+  recordFilter.minPlantingArea = null
+  recordFilter.maxPlantingArea = null
+  recordFilter.startDate = null
+  recordFilter.endDate = null
+  recordFilter.harvested = null
+  recordTimeRange.value = []
+  recordFilter.pageNum = 1
+  fetchRecords()
 }
 
 const reloadAll = async () => {
