@@ -35,7 +35,7 @@
       </div>
       <!-- 正在流式接收 / 已完成 / 出错: 显示内容(带光标) -->
       <div
-        v-else
+        v-else-if="content"
         class="content"
         :class="{ 'agri-cursor': streaming }"
         v-html="rendered"
