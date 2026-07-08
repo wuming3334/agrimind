@@ -7,6 +7,16 @@
     <div class="body">
       <div class="meta">
         <span class="name">{{ role === 'user' ? '我' : 'AgriMind 助手' }}</span>
+        <button
+          v-if="role === 'assistant' && ttsSupported && content"
+          class="tts-btn"
+          :class="{ 'is-playing': isSpeaking }"
+          :title="isSpeaking ? '停止朗读' : '朗读'"
+          type="button"
+          @click="toggleSpeak"
+        >
+          <component :is="isSpeaking ? Square : Volume2" :size="13" />
+        </button>
       </div>
       <!-- 用户消息的附件(图/音频)放在内容上方 -->
       <div v-if="role === 'user' && (imageUrls.length || audioUrls.length)" class="attachments">
@@ -52,19 +62,16 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onUnmounted, watch } from 'vue'
 import MarkdownIt from 'markdown-it'
-import { Sprout, User } from 'lucide-vue-next'
+import { Sprout, User, Volume2, Square } from 'lucide-vue-next'
 import { ElImageViewer } from 'element-plus'
 
 const props = defineProps({
-  role: { type: String, required: true }, // user | assistant
+  role: { type: String, required: true },
   content: { type: String, default: '' },
   time: { type: String, default: '' },
   streaming: { type: Boolean, default: false },
-  // pending: 等待首个 token
-  // streaming: 正在流式接收
-  // done / error / aborted: 已结束
   phase: { type: String, default: 'done' },
   userAvatar: { type: String, default: '' },
   imageUrls: { type: Array, default: () => [] },
@@ -72,22 +79,109 @@ const props = defineProps({
 })
 
 const md = new MarkdownIt({
-  html: false,
-  linkify: true,
-  breaks: true,
-  typographer: true
+  html: false, linkify: true, breaks: true, typographer: true
 })
-
-const rendered = computed(() => {
-  if (!props.content) return ''
-  return md.render(props.content)
-})
-
+const rendered = computed(() => props.content ? md.render(props.content) : '')
 const avatarUrl = computed(() => props.role === 'user' ? props.userAvatar : '')
 const avatarIcon = computed(() => props.role === 'user' ? User : Sprout)
-
 const previewUrl = ref('')
 const openPreview = (u) => { previewUrl.value = u }
+
+// ============ TTS 语音朗读 ============
+const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
+const isSpeaking = ref(false)
+
+// 句子队列: 已识别完整(以 。!? 结尾)的句子排队播放
+let queue = []
+let currentUtter = null
+let lastSpokenIndex = 0  // 上次朗读到 content 的字符位置
+let fullTextBuffer = ''  // 累计已接收 content(供增量切句)
+
+const TTS_LIMIT = 2000  // 单次朗读字符上限
+
+function splitSentences(text) {
+  // 简单中文/英文混合句号切分
+  return text.split(/(?<=[。!?！？\n])/g).filter(s => s.trim())
+}
+
+function makeUtter(text) {
+  const u = new SpeechSynthesisUtterance(text)
+  u.lang = 'zh-CN'
+  u.rate = 1.0
+  u.pitch = 1.0
+  u.onend = () => {
+    currentUtter = null
+    playNext()
+  }
+  u.onerror = () => {
+    currentUtter = null
+    playNext()
+  }
+  return u
+}
+
+function playNext() {
+  if (queue.length === 0) {
+    isSpeaking.value = false
+    return
+  }
+  currentUtter = queue.shift()
+  window.speechSynthesis.speak(currentUtter)
+}
+
+const toggleSpeak = () => {
+  if (!ttsSupported) return
+  if (isSpeaking.value) {
+    stopSpeak()
+  } else {
+    startSpeak()
+  }
+}
+
+const startSpeak = () => {
+  stopSpeak()
+  if (!props.content || !props.content.trim()) return
+  let text = props.content
+  // 去掉 markdown 标记
+  text = text.replace(/[#*_`>\-]+/g, '').replace(/!\[.*?\]\(.*?\)/g, '').replace(/\[(.*?)\]\(.*?\)/g, '$1')
+  if (text.length > TTS_LIMIT) text = text.slice(0, TTS_LIMIT) + '…(内容已截断)'
+  queue = splitSentences(text)
+  if (queue.length === 0) return
+  isSpeaking.value = true
+  lastSpokenIndex = props.content.length
+  fullTextBuffer = ''
+  playNext()
+}
+
+const stopSpeak = () => {
+  try { window.speechSynthesis.cancel() } catch (e) {}
+  queue = []
+  currentUtter = null
+  isSpeaking.value = false
+  lastSpokenIndex = 0
+  fullTextBuffer = ''
+}
+
+// 监听 streaming: 流式时把新增的"完整句"加入队列
+watch(() => props.content, (newContent) => {
+  if (!isSpeaking.value || !props.streaming) return
+  if (!newContent || newContent.length <= lastSpokenIndex) return
+  const delta = newContent.slice(lastSpokenIndex)
+  lastSpokenIndex = newContent.length
+  // 累计到 fullTextBuffer, 按句号切出完整句入队
+  fullTextBuffer += delta
+  const parts = fullTextBuffer.split(/(?<=[。!?！？\n])/g)
+  if (parts.length > 1) {
+    const complete = parts.slice(0, -1).map(s => s.trim()).filter(Boolean)
+    fullTextBuffer = parts[parts.length - 1]
+    for (const s of complete) {
+      if (queue.length < 50) queue.push(makeUtter(s))  // 防爆队列
+    }
+  }
+})
+
+// 卸载或切换时停止朗读
+onUnmounted(() => stopSpeak())
 </script>
 
 <style scoped lang="scss">
@@ -245,5 +339,36 @@ const openPreview = (u) => { previewUrl.value = u }
 @keyframes agri-typing {
   0%, 60%, 100% { transform: translateY(0); opacity: .4; }
   30% { transform: translateY(-4px); opacity: 1; }
+}
+
+/* TTS 朗读按钮 */
+.tts-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--agri-border);
+  background: var(--agri-cream);
+  color: var(--agri-text-muted);
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 0;
+  margin-left: 4px;
+  transition: all .2s;
+  &:hover {
+    color: var(--agri-olive);
+    border-color: var(--agri-olive);
+  }
+  &.is-playing {
+    color: var(--agri-cream);
+    background: var(--agri-olive);
+    border-color: var(--agri-olive);
+    animation: agri-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes agri-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(107, 122, 79, 0.4); }
+  50% { box-shadow: 0 0 0 4px rgba(107, 122, 79, 0); }
 }
 </style>
