@@ -1,6 +1,7 @@
 package com.agrimind.ai.service;
 
 import com.agrimind.ai.client.DashScopeClient;
+import com.agrimind.ai.context.FarmContextBuilder;
 import com.agrimind.ai.dto.CreateSessionRequest;
 import com.agrimind.ai.dto.SendMessageRequest;
 import com.agrimind.ai.dto.SessionVO;
@@ -44,6 +45,7 @@ public class ChatService {
     private final ChatSessionMapper sessionMapper;
     private final ChatMessageMapper messageMapper;
     private final DashScopeClient dashScopeClient;
+    private final FarmContextBuilder farmContextBuilder;
 
     /** 携带的历史消息条数(避免上下文过长) */
     private static final int MAX_HISTORY = 10;
@@ -185,7 +187,18 @@ public class ChatService {
                         .last("LIMIT " + MAX_HISTORY));
         // 反转为时间正序
         java.util.Collections.reverse(history);
+
+        // 3.1 构造消息列表: 第一条是 system 提示(角色 + 农场数据), 之后是历史
         List<Map<String, String>> messages = new ArrayList<>();
+        Map<String, String> systemMsg = new HashMap<>();
+        systemMsg.put("role", "system");
+        systemMsg.put("content",
+                "你是 AgriMind 智慧农业助手, 一位经验丰富的农业专家。" +
+                "回答时使用简洁、专业的语言, 必要时用条目或表格呈现。" +
+                "若用户提供图片请仔细观察, 提供音频请先转写再解答。" +
+                "若用户问到自己农场, 必须基于【用户农场数据】回答。" +
+                farmContextBuilder.buildSummary(UserContext.getUserId()));
+        messages.add(systemMsg);
         for (ChatMessage m : history) {
             if (m.getId().equals(userMsg.getId())) continue; // 当前消息单独传
             Map<String, String> map = new HashMap<>();
