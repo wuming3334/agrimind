@@ -114,7 +114,7 @@ const taRef = ref(null)
 const imageInputRef = ref(null)
 
 const placeholderText = computed(() => {
-  if (isListening.value) return '正在聆听...'
+  if (isRecording.value) return '正在聆听...'
   return props.placeholder
 })
 
@@ -122,16 +122,115 @@ const canSend = computed(() => {
   return text.value.trim().length > 0 || attachments.value.length > 0
 })
 
-// === 语音输入(沿用占位,Task 2 替换为 MediaRecorder) ===
-const speechSupported = ref(false)
-const isListening = ref(false)
-const interimText = ref('')
+// === 浏览器录音 ===
+const isRecording = ref(false)
+const recordingTime = ref(0) // 秒
+const recordingSupported = ref(!!(
+  typeof window !== 'undefined' &&
+  window.MediaRecorder &&
+  navigator.mediaDevices?.getUserMedia
+))
+let mediaRecorder = null
+let audioChunks = []
+let audioStream = null
+let recordingTimer = null
+let recordingMaxTimer = null
 
-const toggleListen = () => {
-  // TODO: Task 2 将改造为基于 MediaRecorder 的 toggleRecording
-  if (!speechSupported.value) {
-    ElMessage.warning('当前浏览器不支持语音输入')
+const formatDuration = (s) => {
+  const m = Math.floor(s / 60)
+  const sec = s % 60
+  return `${m}:${sec.toString().padStart(2, '0')}`
+}
+
+const startRecording = async () => {
+  try {
+    audioStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+  } catch (err) {
+    if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+      ElMessage.error('请授予麦克风权限后重试')
+    } else {
+      ElMessage.error('无法访问麦克风: ' + (err?.message || '未知错误'))
+    }
     return
+  }
+
+  const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+    ? 'audio/webm;codecs=opus'
+    : MediaRecorder.isTypeSupported('audio/mp4')
+      ? 'audio/mp4'
+      : 'audio/webm'
+
+  mediaRecorder = new MediaRecorder(audioStream, { mimeType })
+  audioChunks = []
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data && e.data.size) audioChunks.push(e.data)
+  }
+  mediaRecorder.onstop = handleRecordingStop
+  mediaRecorder.onerror = (e) => {
+    ElMessage.error('录音出错: ' + (e?.error?.name || '未知错误'))
+    cleanupRecording()
+  }
+
+  mediaRecorder.start()
+  isRecording.value = true
+  recordingTime.value = 0
+  recordingTimer = setInterval(() => {
+    recordingTime.value += 1
+  }, 1000)
+  recordingMaxTimer = setTimeout(stopRecording, 60000)
+}
+
+const stopRecording = () => {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.stop()
+  }
+  // 清理 UI 状态(计时/超时)在 onstop 回调中执行
+}
+
+const handleRecordingStop = async () => {
+  const mimeType = mediaRecorder?.mimeType || 'audio/webm'
+  const blob = new Blob(audioChunks, { type: mimeType })
+  const ext = mimeType.includes('mp4') ? 'm4a' : 'webm'
+  const file = new File([blob], `voice-${Date.now()}.${ext}`, { type: mimeType })
+  const duration = recordingTime.value
+
+  cleanupRecording()
+
+  try {
+    const { data } = await uploadAudio(file)
+    attachments.value.push({
+      type: 'audio',
+      url: data.url,
+      name: `语音 ${formatDuration(duration)}`,
+      duration,
+      mimeType
+    })
+  } catch (err) {
+    ElMessage.error('音频上传失败: ' + (err?.message || '未知错误'))
+  }
+}
+
+const cleanupRecording = () => {
+  isRecording.value = false
+  if (recordingTimer) { clearInterval(recordingTimer); recordingTimer = null }
+  if (recordingMaxTimer) { clearTimeout(recordingMaxTimer); recordingMaxTimer = null }
+  if (audioStream) {
+    audioStream.getTracks().forEach(t => t.stop())
+    audioStream = null
+  }
+  mediaRecorder = null
+  audioChunks = []
+}
+
+const toggleRecording = () => {
+  if (!recordingSupported.value) {
+    ElMessage.warning('当前浏览器不支持语音录制,请使用 Chrome / Edge / Firefox')
+    return
+  }
+  if (isRecording.value) {
+    stopRecording()
+  } else {
+    startRecording()
   }
 }
 
