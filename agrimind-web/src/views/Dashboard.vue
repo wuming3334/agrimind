@@ -35,6 +35,9 @@
     <!-- 田园风光轮播 -->
     <LandscapeCarousel :images="landscapeImages" />
 
+    <!-- 农事提醒 -->
+    <ReminderCard />
+
     <!-- Bento Grid 概览 -->
     <div class="bento">
       <div class="bento-card bento-card--main agri-stagger" @click="$router.push('/farm/list')">
