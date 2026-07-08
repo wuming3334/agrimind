@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.agrimind.farm.mapper.PlantingRecordMapper">
+
+    <resultMap id="RecordVOMap" type="com.agrimind.farm.dto.RecordVO">
+        <id     property="id"            column="id"/>
+        <result property="farmId"        column="farm_id"/>
+        <result property="farmName"      column="farm_name"/>
+        <result property="cropId"        column="crop_id"/>
+        <result property="cropName"      column="crop_name"/>
+        <result property="plantingDate"  column="planting_date"/>
+        <result property="plantingArea"  column="planting_area"/>
+        <result property="expectedYield" column="expected_yield"/>
+        <result property="actualYield"   column="actual_yield"/>
+        <result property="images"        column="images"/>
+        <result property="notes"         column="notes"/>
+        <result property="createTime"    column="create_time"/>
+    </resultMap>
+
+    <!-- 分页查询: 通过 JOIN farm 表实现按当前用户过滤, 防止越权 -->
+    <select id="selectPageWithCrop" resultMap="RecordVOMap">
+        SELECT r.id, r.farm_id, f.name AS farm_name, r.crop_id, c.name AS crop_name,
+               r.planting_date, r.planting_area, r.expected_yield, r.actual_yield,
+               r.images, r.notes, r.create_time
+        FROM planting_record r
+        INNER JOIN farm f ON f.id = r.farm_id AND f.deleted = 0
+        LEFT JOIN crop c ON c.id = r.crop_id AND c.deleted = 0
+        WHERE r.deleted = 0
+          AND f.user_id = #{userId}
+        <if test="farmId != null">
+            AND r.farm_id = #{farmId}
+        </if>
+        <if test="cropId != null">
+            AND r.crop_id = #{cropId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (c.name LIKE CONCAT('%', #{keyword}, '%')
+                 OR f.name LIKE CONCAT('%', #{keyword}, '%')
+                 OR r.notes LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        <if test="startDate != null">
+            AND r.planting_date &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND r.planting_date &lt;= #{endDate}
+        </if>
+        <if test="status != null and status != '' and status != 'all'">
+            <choose>
+                <when test="status == 'harvested'">
+                    AND r.actual_yield IS NOT NULL
+                </when>
+                <when test="status == 'pending'">
+                    AND r.actual_yield IS NULL AND r.planting_date &gt; CURDATE()
+                </when>
+                <when test="status == 'growing'">
+                    AND r.actual_yield IS NULL AND r.planting_date &lt;= CURDATE()
+                </when>
+            </choose>
+        </if>
+        ORDER BY r.planting_date DESC, r.id DESC
+    </select>
+
+    <!-- 查询用户所有未采收的种植记录(农事提醒用) -->
+    <select id="selectActiveByUser" resultMap="RecordVOMap">
+        SELECT r.id, r.farm_id, f.name AS farm_name, r.crop_id, c.name AS crop_name,
+               r.planting_date, r.planting_area, r.expected_yield, r.actual_yield,
+               r.images, r.notes, r.create_time
+        FROM planting_record r
+        INNER JOIN farm f ON f.id = r.farm_id AND f.deleted = 0
+        LEFT JOIN crop c ON c.id = r.crop_id AND c.deleted = 0
+        WHERE r.deleted = 0
+          AND f.user_id = #{userId}
+          AND r.actual_yield IS NULL
+        ORDER BY r.planting_date DESC, r.id DESC
+    </select>
+
+</mapper>
