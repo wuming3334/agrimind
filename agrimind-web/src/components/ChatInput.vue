@@ -30,16 +30,16 @@
 
     <div class="input-wrap">
       <button
-        v-if="speechSupported"
+        v-if="recordingSupported"
         class="btn-tool"
-        :class="{ 'is-listening': isListening }"
-        :title="isListening ? '停止录音' : '点击开始语音输入'"
+        :class="{ 'is-recording': isRecording }"
+        :title="isRecording ? `停止录音 (${recordingTime}s/60s)` : '点击开始录音'"
         :disabled="disabled"
         type="button"
-        @click="toggleListen"
+        @click="toggleRecording"
       >
-        <component :is="isListening ? MicOff : Mic" :size="18" />
-        <span v-if="isListening" class="mic-pulse" />
+        <component :is="isRecording ? MicOff : Mic" :size="18" />
+        <span v-if="isRecording" class="rec-timer">{{ formatDuration(recordingTime) }}</span>
       </button>
       <button
         class="btn-tool"
@@ -69,11 +69,10 @@
           @keydown.shift.enter="handleNewline"
           @input="autoResize"
         />
-        <span v-if="isListening && interimText" class="interim-hint">{{ interimText }}</span>
       </div>
       <div class="actions">
         <span class="hint">
-          <template v-if="isListening">识别中... 再次点击麦克风停止</template>
+          <template v-if="isRecording">录音中... {{ formatDuration(recordingTime) }} / 1:00</template>
           <template v-else>Enter 发送 / Shift+Enter 换行</template>
         </span>
         <button v-if="disabled" class="btn-stop" @click="$emit('stop')" type="button">
