@@ -71,7 +71,7 @@ public class RecordController {
 
     @Operation(summary = "批量删除我的种植记录")
     @OperationLog("批量删除我的种植记录")
-    @PostMapping("/batch-delete")
+    @PostMapping("/api/records/batch-delete")
     public Result<BatchOperationResult> batchDeleteRecords(@RequestBody @Valid BatchIdsRequest req) {
         return Result.success(recordService.batchDeleteRecords(req.getIds()));
     }
