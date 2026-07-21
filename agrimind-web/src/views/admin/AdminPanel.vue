@@ -506,7 +506,7 @@
             <span class="action-hint">已选 {{ selectedRecordIds.length }} 条</span>
           </div>
 
-          <div class="table-wrap">
+          <div class="table-wrap table-wrap--records">
             <el-table
               :data="records"
               @selection-change="onRecordSelectionChange"
@@ -519,15 +519,15 @@
                 type="selection"
                 width="48"
               />
-              <el-table-column prop="id" label="ID" width="70" />
-              <el-table-column label="作物ID" width="100">
+              <el-table-column prop="id" label="ID" width="60" />
+              <el-table-column label="作物ID" width="95">
                 <template #default="{ row }">
                   <span class="crop-cell">
                     <Sprout :size="13" /> CID: {{ row.cropId ?? '-' }}
                   </span>
                 </template>
               </el-table-column>
-              <el-table-column label="所属农场ID" width="130">
+              <el-table-column label="所属农场ID" width="105">
                 <template #default="{ row }">
                   <router-link
                     v-if="row.farmId"
@@ -537,21 +537,21 @@
                   <span v-else class="text-muted">-</span>
                 </template>
               </el-table-column>
-              <el-table-column label="种植面积(亩)" width="120">
+              <el-table-column label="种植面积(亩)" width="100">
                 <template #default="{ row }">{{ row.plantingArea != null ? row.plantingArea : '-' }}</template>
               </el-table-column>
-              <el-table-column label="预期产量(kg)" width="120">
+              <el-table-column label="预期产量(kg)" width="100">
                 <template #default="{ row }">
                   <span class="text-muted">{{ row.expectedYield != null ? row.expectedYield : '-' }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="实际产量(kg)" width="120">
+              <el-table-column label="实际产量(kg)" width="100">
                 <template #default="{ row }">
                   <span v-if="row.actualYield != null" class="yield-cell">{{ row.actualYield }}</span>
                   <span v-else class="text-muted">-</span>
                 </template>
               </el-table-column>
-              <el-table-column label="采收状态" width="100">
+              <el-table-column label="采收状态" width="90">
                 <template #default="{ row }">
                   <span
                     class="status-tag"
@@ -559,10 +559,10 @@
                   >{{ getRecordStatus(row).label }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="种植日期" width="170">
+              <el-table-column label="种植日期" width="140">
                 <template #default="{ row }">{{ fmtDate(row.plantingDate) }}</template>
               </el-table-column>
-              <el-table-column v-if="userStore.isAdmin" label="操作" width="110" fixed="right">
+              <el-table-column v-if="userStore.isAdmin" label="操作" width="100">
                 <template #default="{ row }">
                   <div class="row-actions">
                     <button
@@ -1058,13 +1058,16 @@ onMounted(() => {
 }
 .stat-card {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 16px 20px;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 20px;
   background: var(--agri-cream);
   border: 1px solid var(--agri-border);
   border-radius: var(--agri-radius-md);
   color: var(--agri-olive-dk);
+  text-align: center;
   transition: transform .2s, box-shadow .2s;
   &:hover {
     transform: translateY(-1px);
@@ -1072,7 +1075,7 @@ onMounted(() => {
   }
   .stat-num {
     font-family: var(--agri-font-display);
-    font-size: 24px;
+    font-size: 28px;
     font-weight: 700;
     color: var(--agri-text);
     line-height: 1;
@@ -1080,7 +1083,6 @@ onMounted(() => {
   .stat-label {
     font-size: 12px;
     color: var(--agri-text-muted);
-    margin-top: 4px;
   }
 }
 
@@ -1150,6 +1152,24 @@ onMounted(() => {
   }
   :deep(.el-table__body-wrapper) {
     overflow-x: auto;
+  }
+}
+/* 种植记录 tab:列多总宽超过容器,启用横向滚动,避免表头被裁剪 */
+.table-wrap--records {
+  overflow-x: auto;
+  :deep(.el-table) {
+    table-layout: fixed;
+    width: 100% !important;
+    min-width: 100%;
+  }
+  :deep(.el-table__inner-wrapper),
+  :deep(.el-table__header-wrapper),
+  :deep(.el-table__body-wrapper) {
+    width: 100% !important;
+    overflow: visible !important;
+  }
+  :deep(.el-table__body-wrapper) {
+    overflow-x: auto !important;
   }
 }
 .empty-cell {

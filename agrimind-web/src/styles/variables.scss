@@ -1,0 +1,106 @@
+// ============================================================
+// AgriMind 设计令牌 - 橄榄绿 + 米色 + 陶土色 + 深棕
+// 参考 06-AI生成前端的AI味特征总结.md
+// ============================================================
+
+// 主色板
+$color-olive:    #6B7A4F;   // 橄榄绿 - 主色
+$color-olive-dk:  #4A5634;   // 深橄榄
+$color-olive-lt:  #8FA670;   // 浅橄榄
+$color-beige:     #F5EFE0;   // 米色 - 背景
+$color-beige-dk:  #E8DFC8;   // 深米色
+$color-clay:      #B8553D;   // 陶土色 - 强调
+$color-clay-dk:   #8E3F2C;   // 深陶土
+$color-brown:     #3A2E1F;   // 深棕 - 文字
+$color-cream:     #FFFCF5;   // 奶白 - 卡片背景
+$color-stone:     #A89B7E;   // 灰石色 - 次要文字
+$color-mist:      #D8D1BC;   // 雾色 - 边框
+
+// 功能色
+$color-success:   #6B7A4F;
+$color-warning:   #C89B3D;
+$color-danger:    #B8553D;
+$color-info:      #6B7A8F;
+
+// 字体
+$font-display:    'Playfair Display', 'Noto Serif SC', serif;
+$font-body:       'DM Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+$font-serif:      'Noto Serif SC', 'Songti SC', serif;
+
+// 字号
+$fs-xs:   12px;
+$fs-sm:   13px;
+$fs-base: 14px;
+$fs-md:   16px;
+$fs-lg:   18px;
+$fs-xl:   22px;
+$fs-2xl:  28px;
+$fs-3xl:  38px;
+$fs-4xl:  56px;
+
+// 圆角
+$radius-xs: 4px;
+$radius-sm: 8px;
+$radius-md: 12px;
+$radius-lg: 18px;
+$radius-xl: 26px;
+$radius-pill: 999px;
+
+// 阴影
+$shadow-sm:  0 1px 2px rgba(58, 46, 31, 0.06);
+$shadow-md:  0 4px 12px rgba(58, 46, 31, 0.08);
+$shadow-lg:  0 10px 30px rgba(58, 46, 31, 0.12);
+$shadow-clay: 0 8px 24px rgba(184, 85, 61, 0.18);
+
+// 间距节奏
+$space-1: 4px;
+$space-2: 8px;
+$space-3: 12px;
+$space-4: 16px;
+$space-5: 24px;
+$space-6: 32px;
+$space-7: 48px;
+$space-8: 64px;
+
+// 断点
+$bp-sm: 640px;
+$bp-md: 768px;
+$bp-lg: 1024px;
+$bp-xl: 1280px;
+
+// CSS 变量(供 JS 与组件使用)
+:root {
+  --agri-olive: #{$color-olive};
+  --agri-olive-dk: #{$color-olive-dk};
+  --agri-olive-lt: #{$color-olive-lt};
+  --agri-beige: #{$color-beige};
+  --agri-beige-dk: #{$color-beige-dk};
+  --agri-clay: #{$color-clay};
+  --agri-clay-dk: #{$color-clay-dk};
+  --agri-brown: #{$color-brown};
+  --agri-cream: #{$color-cream};
+  --agri-stone: #{$color-stone};
+  --agri-mist: #{$color-mist};
+  --agri-bg: #{$color-beige};
+  --agri-card: #{$color-cream};
+  --agri-text: #{$color-brown};
+  --agri-text-soft: #6B5E4A;
+  --agri-text-muted: #{$color-stone};
+  --agri-border: #{$color-mist};
+
+  --agri-font-display: #{$font-display};
+  --agri-font-body: #{$font-body};
+  --agri-font-serif: #{$font-serif};
+
+  --agri-radius-sm: #{$radius-sm};
+  --agri-radius-md: #{$radius-md};
+  --agri-radius-lg: #{$radius-lg};
+  --agri-radius-pill: #{$radius-pill};
+
+  --agri-shadow-sm: #{$shadow-sm};
+  --agri-shadow-md: #{$shadow-md};
+  --agri-shadow-lg: #{$shadow-lg};
+
+  --agri-sidebar-w: 240px;
+  --agri-navbar-h: 64px;
+}

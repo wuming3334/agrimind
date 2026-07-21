@@ -23,3 +23,10 @@ frontend.log
 verify-menu.png
 login.json
 msg.json
+
+# 应用配置（含敏感信息）
+agrimind-server/src/main/resources/application.yml
+agrimind-server/src/main/resources/application.yml.example
+# 敏感文件
+.admin_token
+agrimind_export.sql

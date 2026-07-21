@@ -6,7 +6,7 @@
     </div>
     <div class="body">
       <div class="meta">
-        <span class="name">{{ role === 'user' ? '我' : 'AgriMind 助手' }}</span>
+        <span class="name">{{ role === 'user' ? '我' : 'AI农业助手' }}</span>
         <button
           v-if="role === 'assistant' && ttsSupported && content"
           class="tts-btn"
@@ -91,6 +91,43 @@ const openPreview = (u) => { previewUrl.value = u }
 const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
 const isSpeaking = ref(false)
 
+// 等待 voices 异步加载完成 (Chrome 加载时机不确定)
+function getVoices() {
+  return new Promise((resolve) => {
+    if (!ttsSupported) return resolve([])
+    let voices = window.speechSynthesis.getVoices()
+    if (voices && voices.length) return resolve(voices)
+    const handler = () => {
+      const v = window.speechSynthesis.getVoices()
+      if (v && v.length) {
+        window.speechSynthesis.onvoiceschanged = null
+        resolve(v)
+      }
+    }
+    window.speechSynthesis.onvoiceschanged = handler
+    // 兜底: 1.5s 后强制返回
+    setTimeout(() => {
+      window.speechSynthesis.onvoiceschanged = null
+      resolve(window.speechSynthesis.getVoices() || [])
+    }, 1500)
+  })
+}
+
+// 选取最佳中文 voice (zh-CN > zh-Hans > zh > 第一个可用)
+async function pickChineseVoice() {
+  const voices = await getVoices()
+  if (!voices.length) return null
+  return (
+    voices.find(v => /zh[-_]CN/i.test(v.lang)) ||
+    voices.find(v => /^zh/i.test(v.lang)) ||
+    voices[0]
+  )
+}
+
+// 缓存 voices 加载 promise, 避免每次朗读都重新等待
+let ttsReady = null
+let currentVoice = null  // 当前正在使用的 voice, 供流式增量用
+
 // 句子队列: 已识别完整(以 。!? 结尾)的句子排队播放
 let queue = []
 let currentUtter = null
@@ -106,18 +143,43 @@ function splitSentences(text) {
 
 function makeUtter(text) {
   const u = new SpeechSynthesisUtterance(text)
-  u.lang = 'zh-CN'
+  if (currentVoice) {
+    u.voice = currentVoice
+    u.lang = currentVoice.lang
+  } else {
+    u.lang = 'zh-CN'
+  }
   u.rate = 1.0
   u.pitch = 1.0
   u.onend = () => {
     currentUtter = null
     playNext()
   }
-  u.onerror = () => {
+  u.onerror = (e) => {
+    // 过滤 cancel / interrupt 噪音, 避免误清空队列
+    if (e.error !== 'interrupted' && e.error !== 'canceled') {
+      console.warn('[TTS] 播放出错:', e.error, text?.slice(0, 30))
+    }
     currentUtter = null
     playNext()
   }
   return u
+}
+
+// 解决 Chrome speechSynthesis 队列卡顿: cancel 后 setTimeout + resume
+function speakUtter(u) {
+  try { window.speechSynthesis.cancel() } catch (e) { /* noop */ }
+  setTimeout(() => {
+    try {
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume()
+      }
+      window.speechSynthesis.speak(u)
+    } catch (e) {
+      console.error('[TTS] speak 失败:', e)
+      isSpeaking.value = false
+    }
+  }, 60)
 }
 
 function playNext() {
@@ -125,8 +187,10 @@ function playNext() {
     isSpeaking.value = false
     return
   }
-  currentUtter = queue.shift()
-  window.speechSynthesis.speak(currentUtter)
+  const item = queue.shift()
+  // item 可能是字符串(初始 splitSentences 队列) 或 SpeechSynthesisUtterance(流式增量)
+  currentUtter = typeof item === 'string' ? makeUtter(item) : item
+  speakUtter(currentUtter)
 }
 
 const toggleSpeak = () => {
@@ -138,15 +202,28 @@ const toggleSpeak = () => {
   }
 }
 
-const startSpeak = () => {
+const startSpeak = async () => {
   stopSpeak()
   if (!props.content || !props.content.trim()) return
+
+  // 等待 voices 加载 (首次), 缓存 promise
+  ttsReady = ttsReady || pickChineseVoice()
+  currentVoice = await ttsReady
+  if (!currentVoice) {
+    console.warn('[TTS] 系统未找到可用的语音, 请在系统设置安装中文 TTS 引擎')
+  }
+
   let text = props.content
   // 去掉 markdown 标记
   text = text.replace(/[#*_`>\-]+/g, '').replace(/!\[.*?\]\(.*?\)/g, '').replace(/\[(.*?)\]\(.*?\)/g, '$1')
   if (text.length > TTS_LIMIT) text = text.slice(0, TTS_LIMIT) + '…(内容已截断)'
+
   queue = splitSentences(text)
-  if (queue.length === 0) return
+  if (queue.length === 0) {
+    console.warn('[TTS] 朗读内容为空')
+    isSpeaking.value = false
+    return
+  }
   isSpeaking.value = true
   lastSpokenIndex = props.content.length
   fullTextBuffer = ''
@@ -154,7 +231,7 @@ const startSpeak = () => {
 }
 
 const stopSpeak = () => {
-  try { window.speechSynthesis.cancel() } catch (e) {}
+  try { window.speechSynthesis.cancel() } catch (e) { /* noop */ }
   queue = []
   currentUtter = null
   isSpeaking.value = false

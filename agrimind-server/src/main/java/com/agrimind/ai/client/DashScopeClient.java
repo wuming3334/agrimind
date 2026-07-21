@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit;
  * <ul>
  *   <li>纯文本 → {@code qwen-plus}</li>
  *   <li>文本+图片 → {@code qwen-vl-plus}</li>
- *   <li>文本+音频 → {@code qwen-audio-turbo}</li>
+ *   <li>文本+音频 / 文本+图片+音频 → {@code qwen-omni-turbo} (Omni 统一处理)
  * </ul>
  *
  * @author AgriMind
@@ -51,7 +51,7 @@ public class DashScopeClient {
     @Value("${spring.ai.alibaba.dashscope.model-vision:qwen-vl-plus}")
     private String visionModel;
 
-    @Value("${spring.ai.alibaba.dashscope.model-audio:qwen-audio-turbo}")
+    @Value("${spring.ai.alibaba.dashscope.model-audio:qwen3.5-omni-flash}")
     private String audioModel;
 
     @Value("${spring.ai.alibaba.dashscope.chat.options.temperature:0.7}")
@@ -86,8 +86,8 @@ public class DashScopeClient {
      * @return 选中的模型名称
      */
     public String pickModel(boolean hasImage, boolean hasAudio) {
-        if (hasImage) return visionModel;     // 图片优先走 VL 模型
-        if (hasAudio) return audioModel;      // 音频走 audio 模型
+        if (hasAudio) return audioModel;      // 音频(含音频)统一用 Omni 模型(qwen-vl-plus 不支持音频)
+        if (hasImage) return visionModel;     // 纯图片走 VL 模型
         return textModel;
     }
 
@@ -155,9 +155,10 @@ public class DashScopeClient {
                 if (hasAudio) {
                     for (String u : audioUrls) {
                         ObjectNode aud = content.addObject();
-                        aud.put("type", "audio_url");
-                        ObjectNode audUrl = aud.putObject("audio_url");
-                        audUrl.put("url", u);
+                        // qwen-omni-turbo 使用 input_audio 字段(支持 URL 或 data:base64)
+                        aud.put("type", "input_audio");
+                        ObjectNode audData = aud.putObject("input_audio");
+                        audData.put("data", u);
                     }
                 }
                 // 纯附件时给个默认提示引导模型

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.agrimind.statistics.mapper.StatisticsMapper">
+
+    <!-- 产量统计: 按 crop 聚合, JOIN farm 校验用户归属 -->
+    <select id="yieldByCrop" resultType="com.agrimind.statistics.vo.YieldStatVO">
+        SELECT c.name AS cropName,
+               COALESCE(SUM(COALESCE(r.actual_yield, r.expected_yield * 0.8)), 0) AS totalYield
+        FROM planting_record r
+        INNER JOIN farm f ON f.id = r.farm_id AND f.deleted = 0
+        LEFT JOIN crop c ON c.id = r.crop_id AND c.deleted = 0
+        WHERE r.deleted = 0
+          AND f.user_id = #{userId}
+        <if test="farmId != null">
+            AND r.farm_id = #{farmId}
+        </if>
+        GROUP BY c.name
+        ORDER BY totalYield DESC
+    </select>
+
+    <!-- 面积统计: 按 crop 聚合 -->
+    <select id="areaByCrop" resultType="com.agrimind.statistics.vo.AreaStatVO">
+        SELECT c.name AS cropName,
+               COALESCE(SUM(r.planting_area), 0) AS totalArea
+        FROM planting_record r
+        INNER JOIN farm f ON f.id = r.farm_id AND f.deleted = 0
+        LEFT JOIN crop c ON c.id = r.crop_id AND c.deleted = 0
+        WHERE r.deleted = 0
+          AND f.user_id = #{userId}
+        <if test="farmId != null">
+            AND r.farm_id = #{farmId}
+        </if>
+        GROUP BY c.name
+        ORDER BY totalArea DESC
+    </select>
+
+    <!-- 近 N 月产量趋势: 按 planting_date 月份分组 -->
+    <select id="yieldTrend" resultType="com.agrimind.statistics.vo.YieldTrendVO">
+        SELECT DATE_FORMAT(r.planting_date, '%Y-%m') AS month,
+               COALESCE(SUM(COALESCE(r.actual_yield, r.expected_yield * 0.8)), 0) AS totalYield
+        FROM planting_record r
+        INNER JOIN farm f ON f.id = r.farm_id AND f.deleted = 0
+        WHERE r.deleted = 0
+          AND f.user_id = #{userId}
+          AND r.planting_date >= DATE_SUB(CURDATE(), INTERVAL #{months} MONTH)
+        GROUP BY month
+        ORDER BY month ASC
+    </select>
+
+    <!-- 产量 Top N 作物 -->
+    <select id="yieldTop" resultType="com.agrimind.statistics.vo.YieldStatVO">
+        SELECT c.name AS cropName,
+               COALESCE(SUM(COALESCE(r.actual_yield, r.expected_yield * 0.8)), 0) AS totalYield
+        FROM planting_record r
+        INNER JOIN farm f ON f.id = r.farm_id AND f.deleted = 0
+        LEFT JOIN crop c ON c.id = r.crop_id AND c.deleted = 0
+        WHERE r.deleted = 0
+          AND f.user_id = #{userId}
+        GROUP BY c.name
+        ORDER BY totalYield DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>
